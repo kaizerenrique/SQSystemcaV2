@@ -13,5 +13,6 @@ class AuthProvider extends Model
 
     protected $casts = [
         'login_at' => 'datetime',
+        'token' => 'encrypted',
     ];
 }

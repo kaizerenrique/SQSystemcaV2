@@ -19,10 +19,7 @@
                         Descargar documento
                     </a>
                 </div>
-                <iframe src="https://docs.google.com/viewer?url={{ urlencode($url) }}&embedded=true" 
-                        style="width:100%; height:80vh;" 
-                        frameborder="0">
-                </iframe>
+                <p>El PDF se descarga directamente desde el enlace seguro.</p>
             </div>
         </div>
     </div>

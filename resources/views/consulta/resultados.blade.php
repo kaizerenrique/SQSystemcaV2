@@ -34,10 +34,6 @@
                                         <td class="py-2 px-4 border-b">{{ $historial->laboratorio->nombre ?? 'N/A' }}
                                         </td>
                                         <td class="py-2 px-4 border-b">
-                                            <a href="{{ route('consulta.ver', $historial->url_code) }}" target="_blank"
-                                                class="text-blue-600 hover:text-blue-900 mr-3">
-                                                Ver
-                                            </a>
                                             <a href="{{ route('consulta.descargar', $historial->url_code) }}"
                                                 class="text-green-600 hover:text-green-900">
                                                 Descargar

@@ -207,7 +207,10 @@
         </x-slot>
 
         <x-slot name="content">
-            {{$mensajemodal}}             
+            {{$mensajemodal}}
+            @error('idusuario')
+                <p class="mt-3 text-sm text-red-600" role="alert">{{ $message }}</p>
+            @enderror
         </x-slot>
 
         <x-slot name="footer">

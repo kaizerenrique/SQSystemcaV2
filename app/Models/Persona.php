@@ -38,4 +38,9 @@ class Persona extends Model
     {
         return $this->hasMany(Historial::class);
     }
+
+    public function laboratorios()
+    {
+        return $this->belongsToMany(Laboratorio::class)->withTimestamps();
+    }
 }

@@ -39,7 +39,8 @@ class Reristrodoc extends Component
         );
 
         if ($laboratorio) {
-            $query = Historial::where('laboratorio_id', $laboratorio->id);
+            $query = Historial::with('persona:id,nombres,cedula')
+                ->where('laboratorio_id', $laboratorio->id);
 
             // 🔍 Aplicar búsqueda por nombre (asumiendo que hay una relación con persona)
             if (!empty($this->buscar)) {

@@ -7,6 +7,8 @@ use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\Models\Permission;
 use App\Models\User;
+use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class Rolespermisosadmin extends Seeder
 {
@@ -28,28 +30,31 @@ class Rolespermisosadmin extends Seeder
         // ✅ NUEVO PERMISO para Laboratorio
         Permission::firstOrCreate(['name' => 'documentoslab'])->syncRoles([$labor]);
 
-        // Verificar si el usuario administrador ya existe
-        $administrador = User::firstOrNew(['email' => 'admin@admin.com']);
+        $email = config('seeding.admin.email');
+        $password = config('seeding.admin.password');
         
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !is_string($password) || strlen($password) < 16) {
+            throw new RuntimeException('Configure INITIAL_ADMIN_EMAIL y un INITIAL_ADMIN_PASSWORD de al menos 16 caracteres antes de sembrar el administrador.');
+        }
+
+        $administrador = User::firstOrNew(['email' => $email]);
+
         if (!$administrador->exists) {
-            // Crear usuario solo si no existe
             $administrador->fill([
                 'name' => 'admin',
-                'password' => bcrypt('123456789'),
-                'email_verified_at' => '2022-02-26 20:48:29'
+                'password' => Hash::make($password),
+                'email_verified_at' => now(),
             ])->save();
 
             // Asignar rol
             $administrador->assignRole('Administrador');
 
-            // Crear laboratorio
-            $administrador->laboratorio()->create([
+            $laboratorio = $administrador->laboratorio()->create([
                 'rif' => 'V-123456789-0',
                 'nombre' => 'admin'
             ]);
 
-            // Crear teléfono
-            $administrador->telefono()->create([
+            $laboratorio->telefono()->create([
                 'codigo_internacional' => '+58',
                 'codigo_operador' => '412',
                 'nrotelefono' => '0000000000',
@@ -60,7 +65,6 @@ class Rolespermisosadmin extends Seeder
         } else {
             $this->command->info('El usuario administrador ya existe, se omite la creación.');
             
-            // Asegurar que tenga el rol Administrador
             if (!$administrador->hasRole('Administrador')) {
                 $administrador->assignRole('Administrador');
             }

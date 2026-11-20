@@ -2,6 +2,9 @@
 
 namespace App\Traits\Servicios;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use App\Models\Valorbcv;
 
 trait Consultabcv
@@ -15,11 +18,9 @@ trait Consultabcv
 	public function valorbcv()
     {
 	    try {
-	    	$url = 'http://bcv.org.ve/';
+        $url = 'https://www.bcv.org.ve/';
 
-	    	$response = Http::withOptions([
-				'verify' => false,
-			])->get($url);
+        $response = Http::timeout(10)->get($url)->throw();
 			
 	    	$respuesta = $response->getBody()->getContents();// accedemos a el contenido
 			$text = strip_tags($respuesta); //limpiamos
@@ -38,7 +39,7 @@ trait Consultabcv
 		    $valor = floatval($num); //convertimos en un numero
 	    	return  $valor;
 
-    	} catch (\Illuminate\Http\Client\ConnectionException $e) {
+        } catch (ConnectionException | RequestException $e) {
 	        report($e);	 
 	        return false;
 	        

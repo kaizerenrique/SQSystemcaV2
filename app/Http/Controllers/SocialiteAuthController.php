@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\User;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
 class SocialiteAuthController extends Controller
@@ -15,20 +18,18 @@ class SocialiteAuthController extends Controller
     public function callback()
     {
         $providerUser = Socialite::driver('facebook')->user();
-        $user = User::where('email', $providerUser->getEmail())->first();
+        $email = $providerUser->getEmail();
+
+        abort_unless($email, 422, 'Facebook no proporcionó un correo electrónico.');
+
+        $user = User::where('email', $email)->first();
         
         //comprobar si el usuario está registrado
         if (!$user) {
-            // Generar contraseña aleatoria
-            $plainPassword = Str::password(12); // 12 caracteres con combinación de letras, números y símbolos
-            
-            // Enviar correo con la contraseña en texto plano
-            //Mail::to($providerUser->getEmail())->send(new PasswordGeneratedMail($plainPassword));
-
             $user = User::create([
-                'email' => $providerUser->getEmail(),
+                'email' => $email,
                 'name' => $providerUser->getName(),
-                'password' => Hash::make('123456789'),
+                'password' => Hash::make(Str::random(64)),
             ])->assignRole('Usuario');
         }
 
@@ -36,10 +37,10 @@ class SocialiteAuthController extends Controller
             'provider' => 'facebook',
         ], [
             'provider_id' => $providerUser->getId(),
-            'avatar' => $providerUser->getAvatar(),
+            'avatar' => $providerUser->getAvatar() ?? '',
             'token' => $providerUser->token,
-            'nickname' => $providerUser->getNickname(),
-            'login_at' => Carbon::now(),
+            'nickname' => $providerUser->getNickname() ?? $providerUser->getName() ?? '',
+            'login_at' => now(),
         ]);
 
         Auth::login($user);

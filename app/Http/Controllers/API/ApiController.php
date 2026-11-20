@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 
 
@@ -67,19 +68,21 @@ class ApiController extends Controller
     public function generadorDeEnlaces(): JsonResponse
     {
         try {
-            $urlBase = config('app.url') ?: 'qslabsistemas.site';
-            $codigoUnico = '';
+            $urlBase = rtrim(config('app.url'), '/');
             $maxIntentos = 10;
-            $intentos = 0;
+            $codigoUnico = null;
 
-            do {
-                $codigoUnico = Str::random(21);
-                $intentos++;
-                
-                if ($intentos >= $maxIntentos) {
-                    throw new \Exception('No se pudo generar un código único después de múltiples intentos');
+            for ($intento = 0; $intento < $maxIntentos; $intento++) {
+                $candidato = Str::random(21);
+                if (!Historial::where('url_code', $candidato)->exists()) {
+                    $codigoUnico = $candidato;
+                    break;
                 }
-            } while (Historial::where('url_simbol', $codigoUnico)->exists());
+            }
+
+            if ($codigoUnico === null) {
+                throw new \RuntimeException('No se pudo generar un código único después de múltiples intentos');
+            }
 
             $urlSimbolica = $urlBase . '/documentos/' . $codigoUnico;
 
@@ -109,47 +112,64 @@ class ApiController extends Controller
     public function doc(Request $request): JsonResponse
     {
         try {
-            // Validar entrada
             $validator = Validator::make($request->all(), [
-                'file' => 'required|string',
-                'persona_id' => 'required|integer',
-                'url_simbol' => 'required|string',
-                'url_code' => 'required|string',
+                'file' => ['required', 'string', 'max:13981100'],
+                'persona_id' => ['required', 'integer', 'exists:personas,id'],
+                'url_simbol' => ['required', 'url', 'max:2048'],
+                'url_code' => [
+                    'required',
+                    'string',
+                    'size:21',
+                    'alpha_num',
+                    Rule::unique('historials', 'url_code'),
+                ],
             ]);
 
             if ($validator->fails()) {
                 throw new ValidationException($validator);
             }
 
-            // Verificar si la URL simbólica ya existe
-            if (Historial::where('url_simbol', $request->url_simbol)->exists()) {
+            $urlSimbolicaEsperada = rtrim(config('app.url'), '/') . '/documentos/' . $request->url_code;
+            if (!hash_equals($urlSimbolicaEsperada, $request->url_simbol)) {
                 return response()->json([
-                    "status" => 409,
-                    "message" => "El código simbólico ya está en uso",
-                ], 409);
+                    'status' => 422,
+                    'message' => 'La URL simbólica no corresponde al código recibido',
+                ], 422);
             }
 
-            // Procesar archivo en base64
-            $imageData = $request->input('file');
-            $decodedImage = $this->processBase64Image($imageData);
-            
-            // Generar nombre único para el archivo
-            $extension = $this->getImageExtension($imageData);
-            $imageName = $this->generateUniqueFilename($extension);
+            $laboratorio = $request->user()->laboratorio;
+            if (!$laboratorio) {
+                return response()->json([
+                    'status' => 403,
+                    'message' => 'El usuario autenticado no tiene un laboratorio asociado',
+                ], 403);
+            }
 
-            // Guardar archivo
-            Storage::disk('public')->put($imageName, $decodedImage);
-            $urlDocumento = Storage::disk('public')->url($imageName);
+            $decodedPdf = $this->processBase64Pdf($request->input('file'));
+            $fileName = $this->generateUniqueFilename('pdf');
+            $disk = Storage::disk('local');
 
-            // Crear registro en historial
-            $historial = Historial::create([
-                'persona_id' => $request->persona_id,
-                'laboratorio_id' => $request->user()->laboratorio->id,
-                'nombreArchivo' => $imageName,
-                'url_simbol' => $request->url_simbol,
-                'url_code' => $request->url_code,
-                'url_documento' => $urlDocumento,
-            ]);
+            if (!$disk->put($fileName, $decodedPdf)) {
+                throw new \RuntimeException('No se pudo guardar el archivo PDF');
+            }
+
+            try {
+                $historial = DB::transaction(function () use ($laboratorio, $request, $fileName, $urlSimbolicaEsperada) {
+                    $laboratorio->personas()->syncWithoutDetaching([$request->persona_id]);
+
+                    return Historial::create([
+                        'persona_id' => $request->persona_id,
+                        'laboratorio_id' => $laboratorio->id,
+                        'nombreArchivo' => $fileName,
+                        'url_simbol' => $urlSimbolicaEsperada,
+                        'url_code' => $request->url_code,
+                        'url_documento' => $urlSimbolicaEsperada,
+                    ]);
+                });
+            } catch (\Throwable $e) {
+                $disk->delete($fileName);
+                throw $e;
+            }
 
             return response()->json([
                 "status" => 201,
@@ -163,6 +183,11 @@ class ApiController extends Controller
                 'message' => 'Error de validación',
                 'errors' => $e->errors()
             ], 422);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'status' => 422,
+                'message' => 'El archivo debe ser un PDF válido de hasta 10 MB',
+            ], 422);
         } catch (\Exception $e) {
             return response()->json([
                 'status' => 500,
@@ -172,38 +197,22 @@ class ApiController extends Controller
         }
     }
 
-    /**
-     * Procesa la imagen en base64
-     */
-    private function processBase64Image(string $imageData): string
+    private function processBase64Pdf(string $fileData): string
     {
-        if (!preg_match('/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,/', $imageData, $matches)) {
-            throw new \InvalidArgumentException('Formato base64 inválido');
+        if (!preg_match('/\Adata:application\/pdf;base64,([A-Za-z0-9+\/]*={0,2})\z/', $fileData, $matches)) {
+            throw new \InvalidArgumentException('Formato PDF base64 inválido');
         }
 
-        $replace = $matches[0];
-        $image = str_replace($replace, '', $imageData);
-        $image = str_replace(' ', '+', $image);
-        
-        $decodedImage = base64_decode($image);
-        if ($decodedImage === false) {
-            throw new \InvalidArgumentException('Error al decodificar la imagen base64');
+        $decodedFile = base64_decode($matches[1], true);
+        if ($decodedFile === false || strlen($decodedFile) > 10 * 1024 * 1024) {
+            throw new \InvalidArgumentException('PDF inválido o demasiado grande');
         }
 
-        return $decodedImage;
-    }
-
-    /**
-     * Obtiene la extensión del archivo
-     */
-    private function getImageExtension(string $imageData): string
-    {
-        if (!preg_match('/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,/', $imageData, $matches)) {
-            throw new \InvalidArgumentException('Formato base64 inválido');
+        if (!str_starts_with($decodedFile, '%PDF-')) {
+            throw new \InvalidArgumentException('El contenido no tiene una cabecera PDF válida');
         }
 
-        $mimeType = $matches[1];
-        return explode('/', $mimeType)[1];
+        return $decodedFile;
     }
 
     /**
@@ -215,13 +224,13 @@ class ApiController extends Controller
         $attempt = 0;
 
         do {
-            $filename = Str::random(10).'.'.$extension;
+            $filename = Str::random(40).'.'.$extension;
             $attempt++;
-            
-            if ($attempt >= $maxAttempts) {
-                throw new \RuntimeException('No se pudo generar un nombre de archivo único');
-            }
-        } while (Historial::where('nombreArchivo', $filename)->exists());
+        } while (Historial::where('nombreArchivo', $filename)->exists() && $attempt < $maxAttempts);
+
+        if (Historial::where('nombreArchivo', $filename)->exists()) {
+            throw new \RuntimeException('No se pudo generar un nombre de archivo único');
+        }
 
         return $filename;
     }
@@ -355,42 +364,53 @@ class ApiController extends Controller
     public function registrarperfil(Request $request): JsonResponse
     {
         try {
-            // Validación básica pero efectiva
+            $laboratorio = $request->user()->laboratorio;
+            if (!$laboratorio) {
+                return response()->json([
+                    'status' => 403,
+                    'message' => 'El usuario autenticado no tiene un laboratorio asociado',
+                ], 403);
+            }
+
             $request->validate([
                 'nombres' => 'required|string|min:3|max:120',
                 'apellidos' => 'required|string|min:4|max:120',
                 'fnacimiento' => 'nullable|date',
                 'sexo' => 'required|in:Femenino,Masculino', 
                 'nacionalidad' => 'required|string|in:V,E',
-                'cedula' => 'required|string|min:6|max:12|unique:personas,cedula',
+                'cedula' => 'required|string|min:6|max:12',
                 'codigo_internacional' => 'required|string|size:3',
                 'codigo_operador' => 'required|string|size:3',
                 'nrotelefono' => 'required|string|min:7|max:11',
                 'whatsapp' => 'required|boolean'
             ]);
             
-            // Usar transacción para integridad de datos
-            DB::beginTransaction();
-            
-            // Crear perfil
-            $perfil = Persona::create([
-                'nacionalidad' => $request->nacionalidad,
-                'cedula' => $request->cedula,
-                'nombres' => $request->nombres,
-                'apellidos' => $request->apellidos,
-                'fnacimiento' => $request->fnacimiento,
-                'sexo' => $request->sexo,
-            ]);
-            
-            // Crear teléfono asociado
-            $telefono = $perfil->telefono()->create([
-                'codigo_internacional' => $request->codigo_internacional,
-                'codigo_operador' => $request->codigo_operador,
-                'nrotelefono' => $request->nrotelefono,
-                'whatsapp' => $request->whatsapp
-            ]);
-            
-            DB::commit();
+            [$perfil, $telefono] = DB::transaction(function () use ($request, $laboratorio) {
+                $perfil = Persona::firstOrCreate(
+                    ['cedula' => $request->cedula],
+                    [
+                        'nacionalidad' => $request->nacionalidad,
+                        'nombres' => $request->nombres,
+                        'apellidos' => $request->apellidos,
+                        'fnacimiento' => $request->fnacimiento,
+                        'sexo' => $request->sexo,
+                    ]
+                );
+
+                $laboratorio->personas()->syncWithoutDetaching([$perfil->id]);
+
+                $telefono = $perfil->telefono()->first();
+                if (!$telefono) {
+                    $telefono = $perfil->telefono()->create([
+                        'codigo_internacional' => $request->codigo_internacional,
+                        'codigo_operador' => $request->codigo_operador,
+                        'nrotelefono' => $request->nrotelefono,
+                        'whatsapp' => $request->whatsapp,
+                    ]);
+                }
+
+                return [$perfil, $telefono];
+            });
             
             return response()->json([
                 'status' => 201,
@@ -409,11 +429,10 @@ class ApiController extends Controller
             ], 422);
             
         } catch (\Exception $e) {
-            DB::rollBack();
             return response()->json([
                 'status' => 500,
                 'message' => 'Error al registrar el perfil',
-                'error' => $e->getMessage() // Solo para depuración
+                'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
         }
     }

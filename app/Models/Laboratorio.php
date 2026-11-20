@@ -33,4 +33,9 @@ class Laboratorio extends Model
     {
         return $this->hasMany(Historial::class);
     }
+
+    public function personas()
+    {
+        return $this->belongsToMany(Persona::class)->withTimestamps();
+    }
 }

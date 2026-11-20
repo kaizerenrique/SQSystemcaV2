@@ -6,7 +6,6 @@ use Illuminate\Http\Request;
 use App\Models\Persona;
 use App\Models\Historial;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ConsultaPublicaController extends Controller
 {
@@ -41,6 +40,7 @@ class ConsultaPublicaController extends Controller
 
         // Obtener historiales de la persona con paginación
         $historiales = $persona->historial()
+            ->with('laboratorio:id,nombre')
             ->orderBy('created_at', 'desc')
             ->paginate(10);
 
@@ -52,41 +52,33 @@ class ConsultaPublicaController extends Controller
     }
 
     /**
-     * Muestra el documento incrustado con Google Docs Viewer.
+     * Descarga el documento desde el enlace QR.
      */
     public function ver($url_code)
     {
-        $historial = Historial::where('url_code', $url_code)->firstOrFail();
-        return view('consulta.ver', [
-            'url' => $historial->url_documento,
-            'url_code' => $historial->url_code
-        ]);
+        return $this->descargar($url_code);
     }
 
-    public function descargar($url_code): BinaryFileResponse
+    public function descargar($url_code)
     {
         $historial = Historial::where('url_code', $url_code)->firstOrFail();
-        
-        // Ruta completa al archivo en storage/app/public
-        $path = storage_path('app/public/' . $historial->nombreArchivo);
-        
-        if (!file_exists($path)) {
-            abort(404, 'El archivo no existe en el servidor.');
-        }
-        
-        // Obtener extensión y datos de la persona para personalizar el nombre
-        $extension = pathinfo($historial->nombreArchivo, PATHINFO_EXTENSION);
-        
-        // Intentar obtener la cédula de la persona asociada (si existe)
+
         $cedula = $historial->persona->cedula ?? 'desconocido';
-        
-        // Fecha de subida formateada
         $fecha = $historial->created_at->format('Y-m-d');
-        
-        // Nombre personalizado para la descarga
+        $extension = strtolower(pathinfo($historial->nombreArchivo, PATHINFO_EXTENSION)) ?: 'pdf';
         $nombreDescarga = "documento_{$cedula}_{$fecha}.{$extension}";
-        
-        // Devolver la descarga forzada
-        return response()->download($path, $nombreDescarga);
+        $headers = [
+            'Content-Type' => $extension === 'pdf' ? 'application/pdf' : 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        foreach (['local', 'public'] as $diskName) {
+            $disk = Storage::disk($diskName);
+            if ($disk->exists($historial->nombreArchivo)) {
+                return $disk->download($historial->nombreArchivo, $nombreDescarga, $headers);
+            }
+        }
+
+        abort(404, 'El archivo no existe en el servidor.');
     }
 }

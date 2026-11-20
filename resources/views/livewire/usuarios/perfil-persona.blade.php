@@ -17,6 +17,12 @@
         </div>
         @endif
     </div>
+    @error('cedula')
+        <p class="mx-auto mb-4 max-w-lg rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ $message }}</p>
+    @enderror
+    @error('codigoVerificacion')
+        <p class="mx-auto mb-4 max-w-lg rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ $message }}</p>
+    @enderror
     <section class="text-gray-600 body-font">
         <div class="container mx-auto">
             <div class="flex flex-wrap -mx-4 -mb-10">
@@ -59,10 +65,37 @@
                         </div>
 
                         <!-- Botón condicional -->
-                        @if(empty($persona->nombres) || empty($persona->apellidos) || empty($persona->fnacimiento))
+                        @if(!$persona && $solicitud?->estado === \App\Models\SolicitudReclamoPersona::ESTADO_PENDIENTE)
+                            <p class="mt-6 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                                Confirma el acceso al correo de tu cuenta para vincular este perfil. El código vence en 10 minutos.
+                            </p>
+                            <div class="mt-4 w-full space-y-3">
+                                <x-label for="codigoVerificacion" value="{{ __('Código de confirmación') }}" />
+                                <x-input type="text" inputmode="numeric" maxlength="6"
+                                    class="mt-1 w-full rounded-lg" wire:model="codigoVerificacion" />
+                                <button type="button" wire:click="verificarCodigoReclamo"
+                                    wire:loading.attr="disabled"
+                                    class="w-full rounded-lg bg-emerald-700 px-4 py-2 text-white hover:bg-emerald-800">
+                                    Confirmar código y vincular perfil
+                                </button>
+                                <button type="button" wire:click="reenviarCodigoReclamo"
+                                    wire:loading.attr="disabled"
+                                    class="w-full rounded-lg border border-indigo-600 px-4 py-2 text-indigo-700 hover:bg-indigo-50">
+                                    Enviar o reenviar código
+                                </button>
+                            </div>
+                        @elseif(!$persona && $solicitud?->estado === \App\Models\SolicitudReclamoPersona::ESTADO_RECHAZADA)
+                            <p class="mt-6 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                                La solicitud fue rechazada: {{ $solicitud->observacion }}
+                            </p>
+                            <button class="mt-3 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700"
+                                    wire:click="buscarperfil">
+                                Volver a solicitar
+                            </button>
+                        @elseif(!$persona)
                             <button class="mt-6 bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-lg transition duration-200" 
                                     wire:click="buscarperfil()">
-                                Crear perfil
+                                Crear perfil o solicitar vinculación
                             </button>
                         @else
                             <button class="mt-6 bg-gray-400 text-white py-2 px-4 rounded-lg cursor-not-allowed" 
@@ -153,6 +186,9 @@
                     <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="nombres" />
                     <x-input-error for="nombres" class="mt-2" />
                 </div>
+                <p class="col-span-2 text-sm text-amber-800 sm:col-span-4">
+                    Para vincular el perfil, enviaremos un código al correo electrónico asociado a tu cuenta.
+                </p>
 
                 <div class="col-span-2 sm:col-span-4 md:col-span-4">
                     <x-label for="apellidos" value="{{ __('Apellido') }}" />
@@ -189,7 +225,7 @@
                 </div>
 
                 <div class="col-span-1 sm:col-span-3 md:col-span-3">
-                    <x-label for="cedula" value="{{ __('cedula') }}" />
+                    <x-label for="cedula" value="{{ __('Cédula o código de identificación') }}" />
                     <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="cedula" />
                     <x-input-error for="cedula" class="mt-2" />
                 </div>
@@ -243,7 +279,7 @@
             </button>
             <button type="button" wire:click="guardarperfil()" wire:loading.attr="disabled"
                 class="border border-emerald-700 bg-emerald-700 text-white rounded-lg px-4 py-2 m-2 transition duration-500 ease select-none hover:bg-emerald-800 focus:outline-none focus:shadow-outline">
-                {{ __('Guardar') }}
+                {{ __('Guardar y enviar código') }}
             </button>
         </x-slot>
     </x-dialog-modal>
@@ -257,7 +293,7 @@
         <x-slot name="content">
             <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-4 gap-4">
                 <div class="col-span-2 sm:col-span-4 md:col-span-4">
-                    <x-label for="cedula" value="{{ __('Número de Cédula o Código para menores sin cédula ') }}" />
+                    <x-label for="cedula" value="{{ __('Cédula o código de identificación') }}" />
                     <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="cedula" />
                     <x-input-error for="cedula" class="mt-2" />
                 </div>           
@@ -272,50 +308,10 @@
             </button>
             <button type="button" wire:click="identificarperfil()" wire:loading.attr="disabled"
                 class="border border-emerald-700 bg-emerald-700 text-white rounded-lg px-4 py-2 m-2 transition duration-500 ease select-none hover:bg-emerald-800 focus:outline-none focus:shadow-outline">
-                {{ __('Buscar') }}
+                Buscar y enviar código
             </button>
         </x-slot>
     </x-dialog-modal>
     <!-- Fin del Modal para Buscar perfil -->
 
-    <!-- Inicio del Modal para Confirmar Perfil -->
-    <x-dialog-modal wire:model="modalconfirmarperfil">
-        <x-slot name="title">
-            {{ $titulo }}
-        </x-slot>
-        <x-slot name="content">
-            <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-4 gap-4">
-                <div class="col-span-2 sm:col-span-4 md:col-span-4">
-                    <x-label for="cedula" value="{{ __('Número de Cédula o Código para menores sin cédula ') }}" />
-                    <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="cedula" disabled/>
-                    
-                </div>  
-                <div class="col-span-2 sm:col-span-4 md:col-span-4">
-                    <x-label for="nombres" value="{{ __('Nombre') }}" />
-                    <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="nombres" disabled/>
-                    
-                </div>
-
-                <div class="col-span-2 sm:col-span-4 md:col-span-4">
-                    <x-label for="apellidos" value="{{ __('Apellido') }}" />
-                    <x-input type="text" class="mt-1 input input-bordered w-full rounded-lg" wire:model="apellidos" disabled/>
-                    
-                </div>         
-            </div>
-            
-        </x-slot>
-
-        <x-slot name="footer">
-            <button type="button" wire:click="$toggle('modalconfirmarperfil', false)"
-                wire:loading.attr="disabled"
-                class="border border-red-700 bg-red-700 text-white rounded-lg px-4 py-2 m-2 transition duration-500 ease select-none hover:bg-red-800 focus:outline-none focus:shadow-outline">
-                {{ __('Cancelar') }}
-            </button>
-            <button type="button" wire:click="guardaperfil()" wire:loading.attr="disabled"
-                class="border border-emerald-700 bg-emerald-700 text-white rounded-lg px-4 py-2 m-2 transition duration-500 ease select-none hover:bg-emerald-800 focus:outline-none focus:shadow-outline">
-                {{ __('Confirmar') }}
-            </button>
-        </x-slot>
-    </x-dialog-modal>
-    <!-- Fin del Modal para Confirmar perfil -->
 </div>

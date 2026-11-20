@@ -1,98 +1,86 @@
 <?php
 
 namespace App\Traits\Servicios;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
+
+use App\Models\Valorbcv;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
-use App\Models\Valorbcv;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 trait Consultabcv
 {
-	/**
-	* Esta función no recibe ningún parámetro 
-	*
-	* @return Retorna un número decimal.
-	*/
-
-	public function valorbcv()
+    /**
+     * Esta función no recibe ningún parámetro
+     */
+    public function valorbcv(): float|false
     {
-	    try {
-        $url = 'https://www.bcv.org.ve/';
+        try {
+            $response = Http::timeout(15)
+                ->withOptions(['verify' => false])
+                ->get('https://www.bcv.org.ve/')
+                ->throw();
 
-        $response = Http::timeout(10)->get($url)->throw();
-			
-	    	$respuesta = $response->getBody()->getContents();// accedemos a el contenido
-			$text = strip_tags($respuesta); //limpiamos
+            $text = html_entity_decode(strip_tags($response->body()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $text = self::limpiarCampo($text);
 
-			$findme = 'USD'; 
-			$pos = strpos($text, $findme);
+            if (! preg_match('/USD\s*([0-9]+(?:[,.][0-9]+)?)/iu', $text, $matches)) {
+                Log::warning('La página del BCV no contiene una tasa USD válida.');
 
-			$rempl = array('USD');
+                return false;
+            }
 
-		    $r = trim(str_replace($rempl, '|', self::limpiarCampo($text)));
-		    $resource = explode("|", $r);
-		    $datos = explode(" ", self::limpiarCampo($resource[2])); 
+            $valor = (float) str_replace(',', '.', $matches[1]);
 
-		    $usd = $datos[0]; //obtenemos el valor del USD
-		    $num=str_replace(',','.',$usd); //reemplazamos la coma por un punto
-		    $valor = floatval($num); //convertimos en un numero
-	    	return  $valor;
+            if (! is_finite($valor) || $valor <= 0) {
+                Log::warning('La tasa USD recibida del BCV no es válida.');
 
-        } catch (ConnectionException | RequestException $e) {
-	        report($e);	 
-	        return false;
-	        
-	    }
-    }
+                return false;
+            }
 
-    public static function limpiarCampo($valor) {//Con esto limpiamos los errores de la pagina
-        $rempl = array('\n', '\t');
-        $r = trim(str_replace($rempl, ' ', $valor));
-        return str_replace("\r", "", str_replace("\n", "", str_replace("\t", "", $r)));
-    }
+            return $valor;
+        } catch (ConnectionException|RequestException $e) {
+            report($e);
 
-    public function consultarelvalordelusd()
-    {
-        // Obtener valor actual del BCV
-        $usdActual = $this->valorbcv();
-        
-        // Manejar error de conexión con BCV
-        if ($usdActual === false) {
-            return $this->obtenerUltimoValorSeguro();
-        }
-        
-        // Normalizar a 3 decimales
-        $usdActual = round($usdActual, 3);
-        
-        // Obtener último valor almacenado
-        $ultimoValor = $this->valordelusd();
-        
-        // Si no hay registros o el valor cambió, almacenar nuevo valor
-        if ($ultimoValor === null || abs($ultimoValor - $usdActual) > 0.001) {
-            Valorbcv::create(['valor' => $usdActual]);
-        }
-        
-        return true;
-    }
-
-    public function valordelusd()
-    {
-        $registro = Valorbcv::latest('created_at')->first();
-        return $registro ? round($registro->valor, 3) : null;
-    }
-
-    // Nuevo método para manejar errores
-    private function obtenerUltimoValorSeguro()
-    {
-        $ultimo = $this->valordelusd();
-        
-        if ($ultimo === null) {
-            // Registrar emergencia si no hay valores
-            Log::emergency('No hay valores BCV almacenados y falló la conexión');
             return false;
         }
-        
+    }
+
+    public static function limpiarCampo(string $valor): string
+    {
+        return trim(preg_replace('/[\s\p{Z}]+/u', ' ', $valor) ?? '');
+    }
+
+    public function consultarelvalordelusd(): bool
+    {
+        $usdActual = $this->valorbcv();
+
+        if ($usdActual === false) {
+            return false;
+        }
+
+        $usdActual = round($usdActual, 3);
+        $ultimoRegistro = Valorbcv::latest('created_at')->first();
+
+        if (
+            $ultimoRegistro === null
+            || round((float) $ultimoRegistro->valor, 3) !== $usdActual
+        ) {
+            Valorbcv::create([
+                'valor' => $usdActual,
+                'verificado_en' => now(),
+            ]);
+        } else {
+            $ultimoRegistro->update(['verificado_en' => now()]);
+        }
+
         return true;
+    }
+
+    public function valordelusd(): ?float
+    {
+        $registro = Valorbcv::latest('created_at')->first();
+
+        return $registro ? round((float) $registro->valor, 3) : null;
     }
 }

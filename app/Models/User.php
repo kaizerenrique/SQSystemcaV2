@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -14,11 +15,12 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     use HasApiTokens;
-    use HasRoles;
 
     /** @use HasFactory<\Database\Factories\UserFactory> */
     use HasFactory;
+
     use HasProfilePhoto;
+    use HasRoles;
     use Notifiable;
     use TwoFactorAuthenticatable;
 
@@ -69,9 +71,8 @@ class User extends Authenticatable
 
     /**
      * Relación con tabla de Persona.
-     * Usuario tiene un perfil de persona. 
+     * Usuario tiene un perfil de persona.
      */
-
     public function persona()
     {
         return $this->hasOne(Persona::class);
@@ -79,20 +80,19 @@ class User extends Authenticatable
 
     /**
      * Relación con tabla de laboratorio.
-     * Usuario tiene un perfil de laboratorio. 
+     * Usuario tiene un perfil de laboratorio.
      */
-
     public function laboratorio()
     {
         return $this->hasOne(Laboratorio::class, 'user_id');
     }
 
     /**
-     * Relación entre el usuario y los  
+     * Relación entre el usuario y los
      * datos de proveedor de servicio.
-     * 
-     * Relación de uno a muchos para 
-     * poder recuperar los datos de 
+     *
+     * Relación de uno a muchos para
+     * poder recuperar los datos de
      * inicio con distintos proveedores.
      */
     public function authProviders()
@@ -100,4 +100,13 @@ class User extends Authenticatable
         return $this->hasMany(AuthProvider::class);
     }
 
+    public function reservas(): HasMany
+    {
+        return $this->hasMany(Reserva::class);
+    }
+
+    public function solicitudesReclamo(): HasMany
+    {
+        return $this->hasMany(SolicitudReclamoPersona::class);
+    }
 }

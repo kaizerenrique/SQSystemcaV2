@@ -26,6 +26,7 @@
             <a href="/#soluciones" class="mr-5 hover:text-primary font-medium">Soluciones</a>
             <a href="/#contacto" class="mr-5 hover:text-primary font-medium">Contacto</a>
             <a href="{{ url('consulta') }}" class="mr-5 hover:text-primary font-medium">Consulta Resultados</a>
+            <a href="{{ route('catalogo.index') }}" class="mr-5 hover:text-primary font-medium">Catálogo</a>
         </nav>
 
         <div class="items-center text-base justify-center mt-4 md:mt-0 hidden md:flex">
@@ -61,6 +62,7 @@
             <a href="/#soluciones" class="block py-2 px-4 hover:bg-gray-100 rounded-lg">Soluciones</a>
             <a href="/#contacto" class="block py-2 px-4 hover:bg-gray-100 rounded-lg">Contacto</a>
             <a href="{{ url('consulta') }}" class="block py-2 px-4 hover:bg-gray-100 rounded-lg">Contacto</a>
+            <a href="{{ route('catalogo.index') }}" class="block py-2 px-4 hover:bg-gray-100 rounded-lg">Catálogo</a>
 
             <div class="pt-4 mt-4 border-t border-gray-200">
                 @if (Route::has('login'))

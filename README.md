@@ -44,3 +44,37 @@ registrados, además de inicios de sesión exitosos y solicitudes API agregadas
 por endpoint y día. La instrumentación no conserva direcciones IP, usuarios
 individuales ni contenido de las solicitudes. Las métricas diarias comienzan
 a acumularse después de aplicar sus migraciones.
+
+## Catálogo y reservas
+
+El catálogo público permite explorar laboratorios, ver sus pruebas en USD y
+armar un carrito de un solo laboratorio. El cliente autenticado solicita fecha y
+hora, confirma los datos del paciente y recibe una cotización en Bs. Se usa una
+tasa BCV cuya última consulta exitosa no tenga más de 12 horas; la conversión se
+redondea a dos decimales (half-up) y queda fija por seis horas. La tarea
+programada consulta BCV cada 30 minutos y marca como vencidas las cotizaciones
+sin comprobante cada 10 minutos.
+
+El laboratorio configura dirección, horario semanal, precios y sus métodos de
+transferencia/pago móvil; puede revisar, verificar o rechazar comprobantes
+(permitiendo reenviarlos mientras la cotización siga vigente), aceptar o
+rechazar la cita, marcar la prueba realizada y registrar reembolsos manuales.
+Los comprobantes se guardan en el disco privado. La base de datos impide
+combinar pruebas o métodos de pago de distintos laboratorios en una reserva.
+Los datos del paciente se conservan como una instantánea; una reserva no
+transfiere la propiedad de un perfil a la cuenta que la solicita.
+
+Las migraciones deben aplicarse y el planificador (`php artisan schedule:run`
+cada minuto) debe estar activo para las tareas de BCV y vencimiento. Para
+probar localmente:
+
+```sh
+php artisan migrate
+php artisan test --filter='CatalogoReservasTest|LaboratorioReservasTest|ReservationDomainModelTest|PerfilReclamoVerificadoTest'
+```
+
+El reembolso es externo a la plataforma y el laboratorio debe guardar su
+referencia. La reclamación de perfiles queda pendiente hasta que un
+administrador verifique presencialmente la identidad; la solicitud no transfiere
+el perfil ni acceso a resultados. No se almacenan copias de documentos de
+identidad.

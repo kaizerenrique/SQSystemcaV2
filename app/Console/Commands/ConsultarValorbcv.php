@@ -2,12 +2,13 @@
 
 namespace App\Console\Commands;
 
-use Illuminate\Console\Command;
 use App\Traits\Servicios\Consultabcv;
+use Illuminate\Console\Command;
 
 class ConsultarValorbcv extends Command
 {
     use Consultabcv;
+
     /**
      * The name and signature of the console command.
      *
@@ -27,7 +28,14 @@ class ConsultarValorbcv extends Command
      */
     public function handle()
     {
-        $this->consultarelvalordelusd();
-        $this->info('Registros del valor del bcv');
+        if (! $this->consultarelvalordelusd()) {
+            $this->error('No se pudo consultar una tasa USD válida del BCV. Revise la conectividad y la respuesta del sitio.');
+
+            return self::FAILURE;
+        }
+
+        $this->info('Tasa BCV consultada correctamente: '.$this->valordelusd());
+
+        return self::SUCCESS;
     }
 }

@@ -15,6 +15,22 @@
                     <x-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    <x-nav-link href="{{ route('catalogo.index') }}" :active="request()->routeIs('catalogo.*')">
+                        Catálogo
+                    </x-nav-link>
+                    @if (Auth::user()->hasRole('Usuario'))
+                        <x-nav-link href="{{ route('reservas.mias') }}" :active="request()->routeIs('reservas.mias')">
+                            Mis reservas
+                        </x-nav-link>
+                    @endif
+                    @if (Auth::user()->hasRole('Laboratorio'))
+                        <x-nav-link href="{{ route('laboratorio.catalogo') }}" :active="request()->routeIs('laboratorio.catalogo')">
+                            Mi catálogo
+                        </x-nav-link>
+                        <x-nav-link href="{{ route('laboratorio.reservas') }}" :active="request()->routeIs('laboratorio.reservas')">
+                            Reservas
+                        </x-nav-link>
+                    @endif
                     @if (@Auth::user()->hasPermissionTo('menuAdmin'))
                         <x-nav-link href="{{ route('usuarios') }}" :active="request()->routeIs('usuarios')">
                             {{ __('Usuarios') }}
@@ -157,6 +173,22 @@
             <x-responsive-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            <x-responsive-nav-link href="{{ route('catalogo.index') }}" :active="request()->routeIs('catalogo.*')">
+                Catálogo
+            </x-responsive-nav-link>
+            @if (Auth::user()->hasRole('Usuario'))
+                <x-responsive-nav-link href="{{ route('reservas.mias') }}" :active="request()->routeIs('reservas.mias')">
+                    Mis reservas
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->hasRole('Laboratorio'))
+                <x-responsive-nav-link href="{{ route('laboratorio.catalogo') }}" :active="request()->routeIs('laboratorio.catalogo')">
+                    Mi catálogo
+                </x-responsive-nav-link>
+                <x-responsive-nav-link href="{{ route('laboratorio.reservas') }}" :active="request()->routeIs('laboratorio.reservas')">
+                    Reservas
+                </x-responsive-nav-link>
+            @endif
             @if (Auth::user()->hasRole('Administrador'))
                 <x-responsive-nav-link href="{{ route('estadisticas') }}" :active="request()->routeIs('estadisticas')">
                     Estadísticas

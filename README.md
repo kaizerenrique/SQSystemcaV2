@@ -35,3 +35,12 @@ La tarea programada requiere que el servidor ejecute `php artisan schedule:run`
 cada minuto. No se puede eliminar una persona o laboratorio mientras existan
 reportes asociados; esa restricción evita perder historiales antes de que venza
 su periodo de retención.
+
+## Estadísticas administrativas
+
+La sección `/estadisticas` está disponible únicamente para el rol
+`Administrador`. Muestra laboratorios, pacientes, reportes y usuarios
+registrados, además de inicios de sesión exitosos y solicitudes API agregadas
+por endpoint y día. La instrumentación no conserva direcciones IP, usuarios
+individuales ni contenido de las solicitudes. Las métricas diarias comienzan
+a acumularse después de aplicar sus migraciones.

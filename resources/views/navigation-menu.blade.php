@@ -20,6 +20,11 @@
                             {{ __('Usuarios') }}
                         </x-nav-link>                        
                     @endif 
+                    @if (Auth::user()->hasRole('Administrador'))
+                        <x-nav-link href="{{ route('estadisticas') }}" :active="request()->routeIs('estadisticas')">
+                            Estadísticas
+                        </x-nav-link>
+                    @endif
                     @if (@Auth::user()->hasPermissionTo('documentoslab'))
                         <x-nav-link href="{{ route('registro-de-documentos') }}" :active="request()->routeIs('registro-de-documentos')">
                             {{ __('Documentos') }}
@@ -152,6 +157,11 @@
             <x-responsive-nav-link href="{{ route('dashboard') }}" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->hasRole('Administrador'))
+                <x-responsive-nav-link href="{{ route('estadisticas') }}" :active="request()->routeIs('estadisticas')">
+                    Estadísticas
+                </x-responsive-nav-link>
+            @endif
         </div>
 
         <!-- Responsive Settings Options -->

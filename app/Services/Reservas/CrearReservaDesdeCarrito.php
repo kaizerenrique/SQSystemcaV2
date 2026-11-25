@@ -160,17 +160,26 @@ class CrearReservaDesdeCarrito
 
     private function validarHorario(Laboratorio $laboratorio, string $fecha, string $hora): void
     {
-        $dias = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
         $fechaCarbon = Carbon::parse($fecha);
-        $dia = $dias[$fechaCarbon->dayOfWeek];
-        $horario = $laboratorio->horario_atencion[$dia] ?? null;
+        if ($laboratorio->diasNoLaborables()->whereDate('fecha', $fechaCarbon->toDateString())->exists()) {
+            throw ValidationException::withMessages([
+                'fechaPreferida' => 'El laboratorio no atenderá en la fecha seleccionada.',
+            ]);
+        }
+
+        $horario = $laboratorio->horarioParaFecha($fechaCarbon);
+        if (! is_array($horario) || ! ($horario['activo'] ?? false)) {
+            throw ValidationException::withMessages([
+                'fechaPreferida' => 'El laboratorio no tiene atención configurada para el día seleccionado.',
+            ]);
+        }
+
         $hora = substr($hora, 0, 5);
         $desde = substr((string) ($horario['desde'] ?? ''), 0, 5);
         $hasta = substr((string) ($horario['hasta'] ?? ''), 0, 5);
 
         if (
-            ! is_array($horario)
-            || $desde === ''
+            $desde === ''
             || $hasta === ''
             || $hora < $desde
             || $hora > $hasta

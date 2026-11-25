@@ -57,6 +57,11 @@ class CodigoVerificacionPerfilService
         RateLimiter::clear($intentosKey);
     }
 
+    public function olvidarCodigo(User $usuario, Persona $persona, string $contexto): void
+    {
+        Cache::forget($this->codigoCacheKey($usuario, $persona, $contexto));
+    }
+
     private function codigoCacheKey(User $usuario, Persona $persona, string $contexto): string
     {
         return "perfil.otp.{$contexto}.{$usuario->id}.{$persona->id}";

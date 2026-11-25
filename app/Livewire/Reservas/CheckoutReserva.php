@@ -36,11 +36,6 @@ class CheckoutReserva extends Component
 
     public string $horaPreferida = '';
 
-    public function boot(): void
-    {
-        abort_unless(auth()->user()?->hasRole('Usuario'), 403);
-    }
-
     public function mount()
     {
         $carrito = session('catalogo_carrito');
@@ -67,7 +62,8 @@ class CheckoutReserva extends Component
         $perfil = $usuario?->persona;
 
         if ($perfil !== null && $perfil->perfil_verificado_en === null) {
-            Cache::forget($this->codigoCacheKey($usuario->id, $perfil->id));
+            app(CodigoVerificacionPerfilService::class)
+                ->olvidarCodigo($usuario, $perfil, 'checkout');
         }
 
         $this->nacionalidad = 'V';
@@ -228,6 +224,11 @@ class CheckoutReserva extends Component
             ->where('activa', true)
             ->whereIn('id', array_keys($carrito['items']))
             ->get();
+        $diasNoLaborables = $laboratorio->diasNoLaborables()
+            ->whereDate('fecha', '>=', today())
+            ->orderBy('fecha')
+            ->limit(10)
+            ->get();
         $lineas = $pruebas->map(fn ($prueba) => [
             'prueba' => $prueba,
             'cantidad' => (int) $carrito['items'][$prueba->id],
@@ -240,6 +241,7 @@ class CheckoutReserva extends Component
             'lineas',
             'perfilPaciente',
             'perfilVerificado',
+            'diasNoLaborables',
         ));
     }
 }

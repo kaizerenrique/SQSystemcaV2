@@ -90,7 +90,7 @@
                             @foreach ($metodos as $metodo)
                                 <div class="rounded-lg border border-slate-200 bg-white p-3 text-sm">
                                     <p class="font-semibold">{{ ucfirst(str_replace('_', ' ', $metodo->metodo)) }} · {{ $metodo->titular }}</p>
-                                    <p>Banco: {{ $metodo->codigo_banco }}</p>
+                                    <p>Banco: {{ $metodo->banco?->nombre ?? 'No disponible' }} ({{ $metodo->codigo_banco }})</p>
                                     <p>{{ $metodo->tipo_identificacion }}-{{ $metodo->identificacion }}</p>
                                     @if ($metodo->metodo === \App\Models\MetodoPagoLaboratorio::METODO_TRANSFERENCIA)
                                         <p>Cuenta: {{ $metodo->numero_cuenta }}</p>
@@ -106,7 +106,12 @@
                                 <select id="metodoPagoId" wire:model="metodoPagoId" class="mt-1 w-full rounded-md border-slate-300">
                                     <option value="">Selecciona un método</option>
                                     @foreach ($metodos as $metodo)
-                                        <option value="{{ $metodo->id }}">{{ ucfirst(str_replace('_', ' ', $metodo->metodo)) }} · {{ $metodo->titular }}</option>
+                                        <option value="{{ $metodo->id }}">
+                                            {{ ucfirst(str_replace('_', ' ', $metodo->metodo)) }}
+                                            · {{ $metodo->banco?->nombre ?? $metodo->codigo_banco }}
+                                            · {{ $metodo->titular }}
+                                            · {{ $metodo->numero_cuenta ?? $metodo->telefono }}
+                                        </option>
                                     @endforeach
                                 </select>
                                 @error('metodoPagoId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror

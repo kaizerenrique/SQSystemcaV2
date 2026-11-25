@@ -24,11 +24,6 @@ class MisReservas extends Component
 
     public $comprobante;
 
-    public function boot(): void
-    {
-        abort_unless(auth()->user()?->hasRole('Usuario'), 403);
-    }
-
     public function enviarComprobante(int $reservaId): void
     {
         $this->validate([
@@ -75,6 +70,7 @@ class MisReservas extends Component
                     ->where('laboratorio_id', $reserva->laboratorio_id)
                     ->where('activo', true)
                     ->findOrFail($this->metodoPagoId);
+                $metodo->loadMissing('banco');
 
                 $comprobantePath = $this->comprobante->store('reservas/'.$reserva->id.'/comprobantes', 'local');
                 if (! is_string($comprobantePath) || $comprobantePath === '') {
@@ -94,7 +90,7 @@ class MisReservas extends Component
                         'codigo_banco',
                         'numero_cuenta',
                         'telefono',
-                    ]),
+                    ]) + ['banco_nombre' => $metodo->banco?->nombre],
                     'monto_bs' => $reserva->total_bs,
                     'estado' => ReservaPago::ESTADO_COMPROBANTE_RECIBIDO,
                     'referencia' => trim($this->referencia),
@@ -177,6 +173,7 @@ class MisReservas extends Component
         $metodosPorLaboratorio = MetodoPagoLaboratorio::query()
             ->whereIn('laboratorio_id', $laboratorioIds)
             ->where('activo', true)
+            ->with('banco')
             ->get()
             ->groupBy('laboratorio_id');
 

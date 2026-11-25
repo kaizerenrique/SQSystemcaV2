@@ -17,6 +17,7 @@ use App\Services\Reservas\CrearReservaDesdeCarrito;
 use App\Services\Reservas\TasaBcvService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -38,13 +39,44 @@ class CatalogoReservasTest extends TestCase
         $this->get(route('catalogo.laboratorio', $laboratorio))->assertOk();
     }
 
-    public function test_checkout_renders_for_a_customer_with_a_single_laboratory_cart(): void
+    public function test_laboratory_profile_displays_saved_per_day_schedule(): void
     {
-        $this->crearRol('Usuario');
+        $laboratorio = Laboratorio::factory()->create([
+            'horario_atencion' => [
+                'lunes' => ['desde' => '08:00', 'hasta' => '16:00'],
+                'martes' => ['desde' => '09:00', 'hasta' => '17:00'],
+            ],
+        ]);
+
+        $this->get(route('catalogo.laboratorio', $laboratorio))
+            ->assertOk()
+            ->assertSee('Lunes:')
+            ->assertSee('08:00–16:00')
+            ->assertSee('Martes:')
+            ->assertSee('09:00–17:00');
+    }
+
+    public function test_catalog_treats_string_false_as_a_disabled_day(): void
+    {
+        $laboratorio = Laboratorio::factory()->create([
+            'horario_atencion' => [
+                'lunes_viernes' => ['activo' => true, 'desde' => '08:00', 'hasta' => '16:00'],
+                'sabado' => ['activo' => false, 'desde' => null, 'hasta' => null],
+                'domingo' => ['activo' => 'false', 'desde' => '09:00', 'hasta' => '13:00'],
+            ],
+        ]);
+
+        $this->get(route('catalogo.laboratorio', $laboratorio))
+            ->assertOk()
+            ->assertSee('Cerrado')
+            ->assertDontSee('09:00–13:00');
+    }
+
+    public function test_authenticated_users_without_a_role_can_access_reservation_pages(): void
+    {
         Permission::findOrCreate('menuAdmin', 'web');
         Permission::findOrCreate('documentoslab', 'web');
         $usuario = User::factory()->create();
-        $usuario->assignRole('Usuario');
         $laboratorio = Laboratorio::factory()->create();
         $prueba = LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id]);
 
@@ -56,6 +88,80 @@ class CatalogoReservasTest extends TestCase
             ->get(route('reservas.checkout'))
             ->assertOk()
             ->assertSee('Fecha de nacimiento');
+
+        $this->get(route('reservas.mias'))
+            ->assertOk()
+            ->assertSee('Mis reservas');
+    }
+
+    public function test_reservation_rejects_non_working_weekends_and_exception_dates(): void
+    {
+        $comprador = User::factory()->create();
+        $laboratorio = Laboratorio::factory()->create([
+            'horario_atencion' => [
+                'lunes_viernes' => ['activo' => true, 'desde' => '08:00', 'hasta' => '16:00'],
+                'sabado' => ['activo' => false, 'desde' => null, 'hasta' => null],
+                'domingo' => ['activo' => false, 'desde' => null, 'hasta' => null],
+            ],
+        ]);
+        $prueba = LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        MetodoPagoLaboratorio::factory()->create(['laboratorio_id' => $laboratorio->id]);
+
+        $fechaLaborable = Carbon::tomorrow();
+        while ($fechaLaborable->isWeekend()) {
+            $fechaLaborable->addDay();
+        }
+        $laboratorio->diasNoLaborables()->create(['fecha' => $fechaLaborable->toDateString()]);
+
+        $this->assertReservaRechazadaParaFecha(
+            $comprador,
+            $laboratorio,
+            $prueba->id,
+            $fechaLaborable->toDateString(),
+            'El laboratorio no atenderá en la fecha seleccionada.',
+        );
+        $this->assertReservaRechazadaParaFecha(
+            $comprador,
+            $laboratorio,
+            $prueba->id,
+            Carbon::today()->next(Carbon::SATURDAY)->toDateString(),
+            'El laboratorio no tiene atención configurada para el día seleccionado.',
+        );
+    }
+
+    public function test_reservation_uses_saved_per_day_schedule_until_it_is_updated(): void
+    {
+        $comprador = User::factory()->create();
+        $fecha = Carbon::tomorrow();
+        while ($fecha->isWeekend()) {
+            $fecha->addDay();
+        }
+        $dia = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'][$fecha->dayOfWeek];
+        $laboratorio = Laboratorio::factory()->create([
+            'horario_atencion' => [
+                $dia => ['desde' => '08:00', 'hasta' => '16:00'],
+            ],
+        ]);
+        $prueba = LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        MetodoPagoLaboratorio::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        Valorbcv::create(['valor' => '36.500', 'verificado_en' => now()]);
+
+        $reserva = app(CrearReservaDesdeCarrito::class)->crear(
+            $comprador,
+            $laboratorio,
+            [$prueba->id => 1],
+            [
+                'nacionalidad' => 'V',
+                'cedula' => '12345678',
+                'nombres' => 'Ana',
+                'apellidos' => 'Prueba',
+                'fecha_nacimiento' => '1990-01-01',
+            ],
+            $fecha->toDateString(),
+            '09:30',
+        );
+
+        $this->assertSame($fecha->toDateString(), $reserva->fecha_preferida->toDateString());
     }
 
     public function test_checkout_lets_a_customer_use_their_registered_persona_without_reentering_details(): void
@@ -170,6 +276,29 @@ class CatalogoReservasTest extends TestCase
 
         Mail::assertSent(CodigoVerificacionPerfil::class, 1);
         $this->assertSame(2, Reserva::query()->count());
+    }
+
+    public function test_selecting_third_party_clears_an_unverified_profile_code(): void
+    {
+        $comprador = User::factory()->create();
+        $persona = Persona::factory()->create(['user_id' => $comprador->id]);
+        $laboratorio = Laboratorio::factory()->create();
+        $prueba = LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        session(['catalogo_carrito' => [
+            'laboratorio_id' => $laboratorio->id,
+            'items' => [$prueba->id => 1],
+        ]]);
+        $cacheKey = "perfil.otp.checkout.{$comprador->id}.{$persona->id}";
+        Cache::put($cacheKey, 'verification-hash');
+
+        Livewire::actingAs($comprador)->test(CheckoutReserva::class)
+            ->set('tipoPaciente', 'perfil')
+            ->set('codigoVerificacion', '123456')
+            ->set('tipoPaciente', 'tercero')
+            ->assertSet('codigoVerificacion', '')
+            ->assertSet('codigoEnviado', false);
+
+        $this->assertFalse(Cache::has($cacheKey));
     }
 
     public function test_catalog_cart_rejects_products_from_a_second_laboratory(): void
@@ -380,11 +509,48 @@ class CatalogoReservasTest extends TestCase
     private function crearLaboratorioConHorario(): Laboratorio
     {
         $fecha = Carbon::today()->addDays(2);
-        $dias = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-        $horario = [$dias[$fecha->dayOfWeek] => ['desde' => '08:00', 'hasta' => '16:00']];
+        $grupo = match ($fecha->dayOfWeek) {
+            Carbon::SATURDAY => 'sabado',
+            Carbon::SUNDAY => 'domingo',
+            default => 'lunes_viernes',
+        };
+        $horario = [
+            'lunes_viernes' => ['activo' => false, 'desde' => null, 'hasta' => null],
+            'sabado' => ['activo' => false, 'desde' => null, 'hasta' => null],
+            'domingo' => ['activo' => false, 'desde' => null, 'hasta' => null],
+        ];
+        $horario[$grupo] = ['activo' => true, 'desde' => '08:00', 'hasta' => '16:00'];
 
         return Laboratorio::factory()->create([
             'horario_atencion' => $horario,
         ]);
+    }
+
+    private function assertReservaRechazadaParaFecha(
+        User $comprador,
+        Laboratorio $laboratorio,
+        int $pruebaId,
+        string $fecha,
+        string $mensaje,
+    ): void {
+        try {
+            app(CrearReservaDesdeCarrito::class)->crear(
+                $comprador,
+                $laboratorio,
+                [$pruebaId => 1],
+                [
+                    'nacionalidad' => 'V',
+                    'cedula' => '12345678',
+                    'nombres' => 'Ana',
+                    'apellidos' => 'Prueba',
+                    'fecha_nacimiento' => '1990-01-01',
+                ],
+                $fecha,
+                '09:30',
+            );
+            $this->fail('La reserva debió rechazarse para esta fecha.');
+        } catch (ValidationException $exception) {
+            $this->assertSame($mensaje, $exception->errors()['fechaPreferida'][0] ?? null);
+        }
     }
 }

@@ -2,18 +2,41 @@
 
 namespace App\Livewire\Laboratorio;
 
+use App\Models\Banco;
+use App\Models\Ciudad;
+use App\Models\Estado;
 use App\Models\MetodoPagoLaboratorio;
+use App\Models\Municipio;
+use App\Models\Parroquia;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Livewire\Component;
 
 class GestionCatalogo extends Component
 {
-    private const DIAS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+    private const GRUPOS_HORARIO = ['lunes_viernes', 'sabado', 'domingo'];
 
     public string $direccion = '';
 
+    public string $estadoId = '';
+
+    public string $municipioId = '';
+
+    public string $parroquiaId = '';
+
+    public ?string $ciudadId = null;
+
+    public ?string $latitud = null;
+
+    public ?string $longitud = null;
+
+    public string $googlePlaceId = '';
+
     public array $horarios = [];
+
+    public string $fechaNoLaborable = '';
+
+    public string $motivoNoLaborable = '';
 
     public ?int $pruebaEditandoId = null;
 
@@ -23,9 +46,21 @@ class GestionCatalogo extends Component
 
     public string $precioUsd = '';
 
-    public array $transferencia = [];
+    public string $tipoMetodoPago = MetodoPagoLaboratorio::METODO_TRANSFERENCIA;
 
-    public array $pagoMovil = [];
+    public ?int $metodoPagoEditandoId = null;
+
+    public string $titularMetodoPago = '';
+
+    public string $tipoIdentificacionMetodoPago = 'J';
+
+    public string $identificacionMetodoPago = '';
+
+    public string $codigoBancoMetodoPago = '';
+
+    public string $numeroCuentaMetodoPago = '';
+
+    public string $telefonoMetodoPago = '';
 
     public function boot(): void
     {
@@ -36,54 +71,157 @@ class GestionCatalogo extends Component
     {
         $laboratorio = $this->laboratorio();
         $this->direccion = $laboratorio->direccion ?? '';
+        $this->estadoId = (string) ($laboratorio->estado_id ?? '');
+        $this->municipioId = (string) ($laboratorio->municipio_id ?? '');
+        $this->parroquiaId = (string) ($laboratorio->parroquia_id ?? '');
+        $this->ciudadId = (string) ($laboratorio->ciudad_id ?? '');
+        $this->latitud = (string) ($laboratorio->latitud ?? '');
+        $this->longitud = (string) ($laboratorio->longitud ?? '');
+        $this->googlePlaceId = $laboratorio->google_place_id ?? '';
         $this->horarios = $this->horariosIniciales($laboratorio->horario_atencion ?? []);
-        $this->transferencia = $this->metodoInicial(MetodoPagoLaboratorio::METODO_TRANSFERENCIA);
-        $this->pagoMovil = $this->metodoInicial(MetodoPagoLaboratorio::METODO_PAGO_MOVIL);
     }
 
     public function guardarUbicacion(): void
     {
-        $this->validate([
+        $this->ciudadId = $this->ciudadId === '' ? null : $this->ciudadId;
+        $this->latitud = $this->latitud === '' ? null : $this->latitud;
+        $this->longitud = $this->longitud === '' ? null : $this->longitud;
+
+        $validated = $this->validate([
             'direccion' => ['required', 'string', 'max:2000'],
+            'estadoId' => ['required', 'integer', 'exists:estados,id'],
+            'municipioId' => ['required', 'integer', 'exists:municipios,id'],
+            'parroquiaId' => ['required', 'integer', 'exists:parroquias,id'],
+            'ciudadId' => ['nullable', 'integer', 'exists:ciudades,id'],
+            'latitud' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitud' => ['nullable', 'numeric', 'between:-180,180'],
+            'googlePlaceId' => ['nullable', 'string', 'max:255'],
             'horarios' => ['required', 'array'],
+            'horarios.lunes_viernes' => ['required', 'array'],
+            'horarios.sabado' => ['required', 'array'],
+            'horarios.domingo' => ['required', 'array'],
+            'horarios.*.activo' => ['required', 'boolean'],
             'horarios.*.desde' => ['nullable', 'date_format:H:i'],
             'horarios.*.hasta' => ['nullable', 'date_format:H:i'],
         ]);
 
-        $horariosGuardados = [];
-        foreach (self::DIAS as $dia) {
-            $desde = $this->horarios[$dia]['desde'] ?? '';
-            $hasta = $this->horarios[$dia]['hasta'] ?? '';
+        if (! Municipio::query()
+            ->whereKey($validated['municipioId'])
+            ->where('estado_id', $validated['estadoId'])
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'municipioId' => 'El municipio seleccionado no pertenece al estado indicado.',
+            ]);
+        }
 
-            if (($desde === '') !== ($hasta === '')) {
+        if (! Parroquia::query()
+            ->whereKey($validated['parroquiaId'])
+            ->where('municipio_id', $validated['municipioId'])
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'parroquiaId' => 'La parroquia seleccionada no pertenece al municipio indicado.',
+            ]);
+        }
+
+        if ($validated['ciudadId'] !== null && ! Ciudad::query()
+            ->whereKey($validated['ciudadId'])
+            ->where('estado_id', $validated['estadoId'])
+            ->exists()) {
+            throw ValidationException::withMessages([
+                'ciudadId' => 'La ciudad seleccionada no pertenece al estado indicado.',
+            ]);
+        }
+
+        if (($validated['latitud'] === null) !== ($validated['longitud'] === null)) {
+            throw ValidationException::withMessages([
+                'latitud' => 'Indica ambas coordenadas o deja ambas vacías.',
+                'longitud' => 'Indica ambas coordenadas o deja ambas vacías.',
+            ]);
+        }
+
+        $horariosGuardados = [];
+        foreach (self::GRUPOS_HORARIO as $grupo) {
+            $activo = (bool) ($this->horarios[$grupo]['activo'] ?? false);
+            $desde = $this->horarios[$grupo]['desde'] ?? '';
+            $hasta = $this->horarios[$grupo]['hasta'] ?? '';
+
+            if ($activo && ($desde === '' || $hasta === '')) {
                 throw ValidationException::withMessages([
-                    'horarios.'.$dia.'.hasta' => 'Indica ambas horas o deja el día cerrado.',
+                    'horarios.'.$grupo.'.hasta' => 'Indica ambas horas para este horario.',
                 ]);
             }
 
-            if ($desde !== '') {
+            if ($activo) {
                 if ($desde >= $hasta) {
                     throw ValidationException::withMessages([
-                        'horarios.'.$dia.'.hasta' => 'La hora de cierre debe ser posterior a la de apertura.',
+                        'horarios.'.$grupo.'.hasta' => 'La hora de cierre debe ser posterior a la de apertura.',
                     ]);
                 }
 
-                $horariosGuardados[$dia] = ['desde' => $desde, 'hasta' => $hasta];
+                $horariosGuardados[$grupo] = [
+                    'activo' => true,
+                    'desde' => $desde,
+                    'hasta' => $hasta,
+                ];
+            } else {
+                $horariosGuardados[$grupo] = [
+                    'activo' => false,
+                    'desde' => null,
+                    'hasta' => null,
+                ];
             }
         }
 
-        if ($horariosGuardados === []) {
+        if (! collect($horariosGuardados)->contains('activo', true)) {
             throw ValidationException::withMessages([
-                'horarios' => 'Configura al menos un día de atención.',
+                'horarios' => 'Activa al menos un día o grupo de atención.',
             ]);
         }
 
         $this->laboratorio()->update([
             'direccion' => trim($this->direccion),
+            'estado_id' => $validated['estadoId'],
+            'municipio_id' => $validated['municipioId'],
+            'parroquia_id' => $validated['parroquiaId'],
+            'ciudad_id' => $validated['ciudadId'],
+            'latitud' => $validated['latitud'],
+            'longitud' => $validated['longitud'],
+            'google_place_id' => trim($validated['googlePlaceId'] ?? '') ?: null,
             'horario_atencion' => $horariosGuardados,
         ]);
+        $this->horarios = $horariosGuardados;
 
         session()->flash('message', 'Dirección y horario actualizados.');
+    }
+
+    public function agregarDiaNoLaborable(): void
+    {
+        $this->validate([
+            'fechaNoLaborable' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'motivoNoLaborable' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $laboratorio = $this->laboratorio();
+        if ($laboratorio->diasNoLaborables()->whereDate('fecha', $this->fechaNoLaborable)->exists()) {
+            throw ValidationException::withMessages([
+                'fechaNoLaborable' => 'Esta fecha ya está registrada como no laborable.',
+            ]);
+        }
+
+        $laboratorio->diasNoLaborables()->create([
+            'fecha' => $this->fechaNoLaborable,
+            'motivo' => trim($this->motivoNoLaborable) ?: null,
+        ]);
+
+        $this->reset(['fechaNoLaborable', 'motivoNoLaborable']);
+        session()->flash('message', 'Día no laborable agregado.');
+    }
+
+    public function eliminarDiaNoLaborable(int $diaNoLaborableId): void
+    {
+        $this->laboratorio()->diasNoLaborables()->findOrFail($diaNoLaborableId)->delete();
+        $this->resetValidation(['fechaNoLaborable']);
+        session()->flash('message', 'Día no laborable eliminado.');
     }
 
     public function guardarPrueba(): void
@@ -132,52 +270,126 @@ class GestionCatalogo extends Component
         $prueba->update(['activa' => ! $prueba->activa]);
     }
 
-    public function guardarMetodo(string $tipo): void
+    public function guardarMetodoPago(): void
     {
-        if (! in_array($tipo, [MetodoPagoLaboratorio::METODO_TRANSFERENCIA, MetodoPagoLaboratorio::METODO_PAGO_MOVIL], true)) {
-            abort(404);
-        }
-
-        $propiedad = $tipo === MetodoPagoLaboratorio::METODO_TRANSFERENCIA ? 'transferencia' : 'pagoMovil';
         $this->validate([
-            $propiedad.'.titular' => ['required', 'string', 'max:160'],
-            $propiedad.'.tipo_identificacion' => ['required', 'in:V,E,J'],
-            $propiedad.'.identificacion' => ['required', 'string', 'min:6', 'max:24'],
-            $propiedad.'.codigo_banco' => ['required', 'regex:/^[0-9]{4}$/'],
-            ...($tipo === MetodoPagoLaboratorio::METODO_TRANSFERENCIA
-                ? [$propiedad.'.numero_cuenta' => ['required', 'regex:/^[0-9]{8,32}$/']]
-                : [$propiedad.'.telefono' => ['required', 'regex:/^[0-9+]{10,15}$/']]),
+            'tipoMetodoPago' => ['required', 'in:transferencia,pago_movil'],
+            'titularMetodoPago' => ['required', 'string', 'max:160'],
+            'tipoIdentificacionMetodoPago' => ['required', 'in:V,E,J'],
+            'identificacionMetodoPago' => ['required', 'string', 'min:6', 'max:24'],
+            'codigoBancoMetodoPago' => ['required', 'string', 'exists:bancos,codigo'],
+            ...($this->tipoMetodoPago === MetodoPagoLaboratorio::METODO_TRANSFERENCIA
+                ? ['numeroCuentaMetodoPago' => ['required', 'regex:/^[0-9]{8,32}$/']]
+                : ['telefonoMetodoPago' => ['required', 'regex:/^[0-9+]{10,15}$/']]),
         ]);
 
-        $datos = $this->{$propiedad};
-        $this->laboratorio()->metodosPago()->updateOrCreate(
-            ['metodo' => $tipo],
-            [
-                'titular' => trim($datos['titular']),
-                'tipo_identificacion' => $datos['tipo_identificacion'],
-                'identificacion' => trim($datos['identificacion']),
-                'codigo_banco' => $datos['codigo_banco'],
-                'numero_cuenta' => $tipo === MetodoPagoLaboratorio::METODO_TRANSFERENCIA ? $datos['numero_cuenta'] : null,
-                'telefono' => $tipo === MetodoPagoLaboratorio::METODO_PAGO_MOVIL ? $datos['telefono'] : null,
-                'activo' => true,
-            ],
-        );
+        $datos = [
+            'metodo' => $this->tipoMetodoPago,
+            'titular' => trim($this->titularMetodoPago),
+            'tipo_identificacion' => $this->tipoIdentificacionMetodoPago,
+            'identificacion' => trim($this->identificacionMetodoPago),
+            'codigo_banco' => $this->codigoBancoMetodoPago,
+            'numero_cuenta' => $this->tipoMetodoPago === MetodoPagoLaboratorio::METODO_TRANSFERENCIA
+                ? $this->numeroCuentaMetodoPago
+                : null,
+            'telefono' => $this->tipoMetodoPago === MetodoPagoLaboratorio::METODO_PAGO_MOVIL
+                ? $this->telefonoMetodoPago
+                : null,
+            'activo' => true,
+        ];
 
-        session()->flash('message', 'Método de pago actualizado.');
+        $metodosPago = $this->laboratorio()->metodosPago();
+        if ($this->metodoPagoEditandoId !== null) {
+            $metodosPago->findOrFail($this->metodoPagoEditandoId)->update($datos);
+            session()->flash('message', 'Método de pago actualizado.');
+        } else {
+            $metodosPago->create($datos);
+            session()->flash('message', 'Método de pago agregado.');
+        }
+
+        $this->limpiarMetodoPago();
     }
 
-    public function desactivarMetodo(string $tipo): void
+    public function editarMetodoPago(int $metodoPagoId): void
     {
-        $this->laboratorio()->metodosPago()->where('metodo', $tipo)->update(['activo' => false]);
-        session()->flash('message', 'Método de pago desactivado.');
+        $metodo = $this->laboratorio()->metodosPago()->findOrFail($metodoPagoId);
+        $this->metodoPagoEditandoId = $metodo->id;
+        $this->tipoMetodoPago = $metodo->metodo;
+        $this->titularMetodoPago = $metodo->titular;
+        $this->tipoIdentificacionMetodoPago = $metodo->tipo_identificacion;
+        $this->identificacionMetodoPago = $metodo->identificacion;
+        $this->codigoBancoMetodoPago = $metodo->codigo_banco;
+        $this->numeroCuentaMetodoPago = $metodo->numero_cuenta ?? '';
+        $this->telefonoMetodoPago = $metodo->telefono ?? '';
+    }
+
+    public function limpiarMetodoPago(): void
+    {
+        $this->reset([
+            'metodoPagoEditandoId',
+            'titularMetodoPago',
+            'identificacionMetodoPago',
+            'codigoBancoMetodoPago',
+            'numeroCuentaMetodoPago',
+            'telefonoMetodoPago',
+        ]);
+        $this->tipoMetodoPago = MetodoPagoLaboratorio::METODO_TRANSFERENCIA;
+        $this->tipoIdentificacionMetodoPago = 'J';
+        $this->resetValidation();
+    }
+
+    public function alternarMetodoPago(int $metodoPagoId): void
+    {
+        $metodo = $this->laboratorio()->metodosPago()->findOrFail($metodoPagoId);
+        $metodo->update(['activo' => ! $metodo->activo]);
     }
 
     public function render(): View
     {
         $pruebas = $this->laboratorio()->pruebas()->orderBy('nombre')->get();
-        $metodos = $this->laboratorio()->metodosPago()->get()->keyBy('metodo');
+        $metodosPago = $this->laboratorio()->metodosPago()
+            ->with('banco')
+            ->orderBy('metodo')
+            ->orderBy('id')
+            ->get();
+        $bancos = Banco::query()->orderBy('nombre')->get();
+        $estados = Estado::query()->orderBy('estado')->get();
+        $municipios = $this->estadoId === ''
+            ? collect()
+            : Municipio::query()->where('estado_id', $this->estadoId)->orderBy('municipio')->get();
+        $parroquias = $this->municipioId === ''
+            ? collect()
+            : Parroquia::query()->where('municipio_id', $this->municipioId)->orderBy('parroquia')->get();
+        $ciudades = $this->estadoId === ''
+            ? collect()
+            : Ciudad::query()->where('estado_id', $this->estadoId)->orderBy('ciudad')->get();
+        $diasNoLaborables = $this->laboratorio()->diasNoLaborables()
+            ->whereDate('fecha', '>=', today())
+            ->orderBy('fecha')
+            ->get();
 
-        return view('livewire.laboratorio.gestion-catalogo', compact('pruebas', 'metodos'));
+        return view('livewire.laboratorio.gestion-catalogo', compact(
+            'pruebas',
+            'metodosPago',
+            'bancos',
+            'diasNoLaborables',
+            'estados',
+            'municipios',
+            'parroquias',
+            'ciudades',
+        ));
+    }
+
+    public function updatedEstadoId(): void
+    {
+        $this->municipioId = '';
+        $this->parroquiaId = '';
+        $this->ciudadId = null;
+    }
+
+    public function updatedMunicipioId(): void
+    {
+        $this->parroquiaId = '';
     }
 
     private function laboratorio()
@@ -187,24 +399,42 @@ class GestionCatalogo extends Component
 
     private function horariosIniciales(array $horarios): array
     {
-        foreach (self::DIAS as $dia) {
-            $horarios[$dia] ??= ['desde' => '', 'hasta' => ''];
+        if (! array_key_exists('lunes_viernes', $horarios)) {
+            foreach (['lunes', 'martes', 'miercoles', 'jueves', 'viernes'] as $dia) {
+                $horarioAnterior = $horarios[$dia] ?? null;
+                if (
+                    is_array($horarioAnterior)
+                    && ($horarioAnterior['desde'] ?? '') !== ''
+                    && ($horarioAnterior['hasta'] ?? '') !== ''
+                ) {
+                    $horarios['lunes_viernes'] = [
+                        'activo' => true,
+                        'desde' => $horarioAnterior['desde'],
+                        'hasta' => $horarioAnterior['hasta'],
+                    ];
+                    break;
+                }
+            }
         }
 
-        return $horarios;
-    }
+        foreach (self::GRUPOS_HORARIO as $grupo) {
+            $configuracion = $horarios[$grupo] ?? [];
+            if (
+                in_array($grupo, ['sabado', 'domingo'], true)
+                && is_array($configuracion)
+                && ! array_key_exists('activo', $configuracion)
+            ) {
+                $configuracion['activo'] = ($configuracion['desde'] ?? '') !== ''
+                    && ($configuracion['hasta'] ?? '') !== '';
+            }
+            $horarios[$grupo] = array_merge([
+                'activo' => false,
+                'desde' => '',
+                'hasta' => '',
+            ], is_array($configuracion) ? $configuracion : []);
+            $horarios[$grupo]['activo'] = filter_var($horarios[$grupo]['activo'], FILTER_VALIDATE_BOOLEAN);
+        }
 
-    private function metodoInicial(string $tipo): array
-    {
-        $metodo = $this->laboratorio()->metodosPago()->where('metodo', $tipo)->first();
-
-        return [
-            'titular' => $metodo?->titular ?? '',
-            'tipo_identificacion' => $metodo?->tipo_identificacion ?? 'J',
-            'identificacion' => $metodo?->identificacion ?? '',
-            'codigo_banco' => $metodo?->codigo_banco ?? '',
-            'numero_cuenta' => $metodo?->numero_cuenta ?? '',
-            'telefono' => $metodo?->telefono ?? '',
-        ];
+        return array_intersect_key($horarios, array_flip(self::GRUPOS_HORARIO));
     }
 }

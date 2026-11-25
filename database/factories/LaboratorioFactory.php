@@ -16,8 +16,9 @@ class LaboratorioFactory extends Factory
             'nombre' => fake()->company(),
             'direccion' => fake()->address(),
             'horario_atencion' => [
-                'lunes' => ['desde' => '08:00', 'hasta' => '16:00'],
-                'martes' => ['desde' => '08:00', 'hasta' => '16:00'],
+                'lunes_viernes' => ['activo' => true, 'desde' => '08:00', 'hasta' => '16:00'],
+                'sabado' => ['activo' => false, 'desde' => null, 'hasta' => null],
+                'domingo' => ['activo' => false, 'desde' => null, 'hasta' => null],
             ],
         ];
     }

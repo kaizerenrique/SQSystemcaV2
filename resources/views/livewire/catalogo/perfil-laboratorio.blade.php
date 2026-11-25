@@ -22,13 +22,45 @@
         <div class="mt-6">
             <h2 class="text-lg font-semibold text-slate-900">Horario de atención</h2>
             <div class="mt-2 flex flex-wrap gap-2">
-                @forelse ($laboratorio->horario_atencion ?? [] as $dia => $horario)
-                    <span class="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">
-                        {{ ucfirst($dia) }}: {{ $horario['desde'] }}–{{ $horario['hasta'] }}
-                    </span>
-                @empty
-                    <span class="text-sm text-slate-500">El laboratorio aún no publicó su horario.</span>
-                @endforelse
+                @php($horarios = $laboratorio->horario_atencion ?? [])
+                @if (array_key_exists('lunes_viernes', $horarios))
+                    @foreach ([
+                        'lunes_viernes' => 'Lunes a viernes',
+                        'sabado' => 'Sábado',
+                        'domingo' => 'Domingo',
+                    ] as $grupo => $etiqueta)
+                        @php($horario = $horarios[$grupo] ?? [])
+                        @php($activo = filter_var($horario['activo'] ?? false, FILTER_VALIDATE_BOOLEAN))
+                        <span class="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">
+                            {{ $etiqueta }}:
+                            @if ($activo)
+                                {{ $horario['desde'] }}–{{ $horario['hasta'] }}
+                            @else
+                                Cerrado
+                            @endif
+                        </span>
+                    @endforeach
+                @else
+                    @foreach ([
+                        'lunes' => 'Lunes',
+                        'martes' => 'Martes',
+                        'miercoles' => 'Miércoles',
+                        'jueves' => 'Jueves',
+                        'viernes' => 'Viernes',
+                        'sabado' => 'Sábado',
+                        'domingo' => 'Domingo',
+                    ] as $dia => $etiqueta)
+                        @php($horario = $horarios[$dia] ?? [])
+                        <span class="rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-700">
+                            {{ $etiqueta }}:
+                            @if (is_array($horario) && ($horario['desde'] ?? '') !== '' && ($horario['hasta'] ?? '') !== '')
+                                {{ $horario['desde'] }}–{{ $horario['hasta'] }}
+                            @else
+                                Cerrado
+                            @endif
+                        </span>
+                    @endforeach
+                @endif
             </div>
         </div>
     </div>

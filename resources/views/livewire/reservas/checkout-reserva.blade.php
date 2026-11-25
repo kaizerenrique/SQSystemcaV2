@@ -124,6 +124,12 @@
                     <input id="fechaPreferida" type="date" min="{{ today()->toDateString() }}" wire:model="fechaPreferida"
                         class="mt-1 w-full rounded-md border-slate-300">
                     @error('fechaPreferida') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @if ($diasNoLaborables->isNotEmpty())
+                        <p class="mt-2 text-xs text-slate-500">
+                            Fechas sin atención:
+                            {{ $diasNoLaborables->map(fn ($dia) => $dia->fecha->format('d/m/Y'))->join(', ') }}
+                        </p>
+                    @endif
                 </div>
                 <div>
                     <label class="block text-sm font-medium" for="horaPreferida">Hora</label>

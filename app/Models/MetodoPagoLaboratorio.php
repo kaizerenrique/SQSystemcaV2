@@ -41,6 +41,11 @@ class MetodoPagoLaboratorio extends Model
         return $this->belongsTo(Laboratorio::class);
     }
 
+    public function banco(): BelongsTo
+    {
+        return $this->belongsTo(Banco::class, 'codigo_banco', 'codigo');
+    }
+
     public function reservaPagos(): HasMany
     {
         return $this->hasMany(ReservaPago::class);

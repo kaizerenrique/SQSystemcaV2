@@ -54,5 +54,7 @@ Route::middleware([
         ->name('reservas.pagos.comprobante');
 
     Route::view('/laboratorio/catalogo', 'paginas.laboratorio.catalogo')->name('laboratorio.catalogo');
+    Route::view('/laboratorio/configuracion-catalogo', 'paginas.laboratorio.configuracion-catalogo')
+        ->name('laboratorio.configuracion-catalogo');
     Route::view('/laboratorio/reservas', 'paginas.laboratorio.reservas')->name('laboratorio.reservas');
 });

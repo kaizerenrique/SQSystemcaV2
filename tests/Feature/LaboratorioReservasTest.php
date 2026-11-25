@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Livewire\Laboratorio\GestionCatalogo;
+use App\Livewire\Laboratorio\GestionPruebas;
 use App\Livewire\Laboratorio\GestionReservas;
 use App\Livewire\Reservas\MisReservas;
 use App\Models\Banco;
@@ -18,6 +19,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -60,7 +62,8 @@ class LaboratorioReservasTest extends TestCase
             'direccion' => 'Av. Principal, Caracas',
         ]);
 
-        $gestion
+        Livewire::actingAs($usuario)->test(GestionPruebas::class)
+            ->assertSee('Publicar una prueba')
             ->set('nombrePrueba', 'Perfil lipídico')
             ->set('descripcionPrueba', 'Análisis de lípidos')
             ->set('precioUsd', '12.50')
@@ -149,6 +152,28 @@ class LaboratorioReservasTest extends TestCase
         $this->assertFalse($metodosMoviles[0]->fresh()->activo);
         $this->assertTrue($metodosMoviles[1]->fresh()->activo);
         $this->assertSame('04141234569', $metodosMoviles[1]->fresh()->telefono);
+    }
+
+    public function test_laboratory_catalog_and_configuration_are_separate_pages(): void
+    {
+        [$usuario] = $this->crearLaboratorioUsuario();
+        Permission::findOrCreate('menuAdmin', 'web');
+        Permission::findOrCreate('documentoslab', 'web');
+
+        $this->actingAs($usuario)
+            ->get(route('laboratorio.catalogo'))
+            ->assertOk()
+            ->assertSee('Publicar una prueba')
+            ->assertSeeHtml('id="nombrePrueba"')
+            ->assertDontSee('Dirección y horario')
+            ->assertDontSee('Días no laborables');
+
+        $this->get(route('laboratorio.configuracion-catalogo'))
+            ->assertOk()
+            ->assertSee('Configuración de catálogo')
+            ->assertSee('Dirección y horario')
+            ->assertSee('Días no laborables')
+            ->assertDontSeeHtml('id="nombrePrueba"');
     }
 
     public function test_payment_destination_requires_a_bank_from_the_catalog(): void

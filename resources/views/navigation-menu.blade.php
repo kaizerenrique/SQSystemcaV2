@@ -25,7 +25,10 @@
                     @endif
                     @if (Auth::user()->hasRole('Laboratorio'))
                         <x-nav-link href="{{ route('laboratorio.catalogo') }}" :active="request()->routeIs('laboratorio.catalogo')">
-                            Mi catálogo
+                            Publicar una prueba
+                        </x-nav-link>
+                        <x-nav-link href="{{ route('laboratorio.configuracion-catalogo') }}" :active="request()->routeIs('laboratorio.configuracion-catalogo')">
+                            Configuración de catálogo
                         </x-nav-link>
                         <x-nav-link href="{{ route('laboratorio.reservas') }}" :active="request()->routeIs('laboratorio.reservas')">
                             Reservas
@@ -183,7 +186,10 @@
             @endif
             @if (Auth::user()->hasRole('Laboratorio'))
                 <x-responsive-nav-link href="{{ route('laboratorio.catalogo') }}" :active="request()->routeIs('laboratorio.catalogo')">
-                    Mi catálogo
+                    Publicar una prueba
+                </x-responsive-nav-link>
+                <x-responsive-nav-link href="{{ route('laboratorio.configuracion-catalogo') }}" :active="request()->routeIs('laboratorio.configuracion-catalogo')">
+                    Configuración de catálogo
                 </x-responsive-nav-link>
                 <x-responsive-nav-link href="{{ route('laboratorio.reservas') }}" :active="request()->routeIs('laboratorio.reservas')">
                     Reservas

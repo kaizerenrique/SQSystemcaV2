@@ -6,6 +6,8 @@ use App\Livewire\Laboratorio\GestionCatalogo;
 use App\Livewire\Laboratorio\GestionPruebas;
 use App\Livewire\Laboratorio\GestionReservas;
 use App\Livewire\Reservas\MisReservas;
+use App\Mail\ReembolsoRegistrado;
+use App\Mail\ReservaCancelada;
 use App\Models\Banco;
 use App\Models\Estado;
 use App\Models\Laboratorio;
@@ -17,6 +19,7 @@ use App\Models\ReservaPago;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -403,6 +406,7 @@ class LaboratorioReservasTest extends TestCase
     public function test_laboratory_verifies_payment_rejects_reservation_and_records_manual_refund(): void
     {
         [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+        Mail::fake();
         Storage::fake('local');
         $reserva = Reserva::factory()->create([
             'laboratorio_id' => $laboratorio->id,
@@ -426,11 +430,10 @@ class LaboratorioReservasTest extends TestCase
         Livewire::actingAs($usuario)->test(GestionReservas::class)
             ->call('verificarPago', $pago->id)
             ->assertHasNoErrors()
-            ->assertSet('motivo', '')
-            ->set('motivo', 'No hay disponibilidad para esa fecha')
+            ->set('motivosRechazoReserva.'.$reserva->id, 'No hay disponibilidad para esa fecha')
             ->call('rechazarReserva', $reserva->id)
             ->assertHasNoErrors()
-            ->set('referenciaReembolso', 'REF-DEV-002')
+            ->set('referenciasReembolso.'.$pago->id, 'REF-DEV-002')
             ->call('registrarReembolso', $pago->id)
             ->assertHasNoErrors();
 
@@ -438,6 +441,13 @@ class LaboratorioReservasTest extends TestCase
         $this->assertSame(ReservaPago::ESTADO_REEMBOLSADO, $pago->fresh()->estado);
         $this->assertSame('REF-DEV-002', $pago->fresh()->referencia_reembolso);
         $this->assertNotNull($pago->fresh()->reembolsado_en);
+        Mail::assertSent(ReembolsoRegistrado::class, function (ReembolsoRegistrado $mail) use ($reserva): bool {
+            $contenido = $mail->render();
+
+            return $mail->hasTo($reserva->comprador->email)
+                && str_contains($contenido, 'REF-DEV-002')
+                && str_contains($contenido, 'Qslab Sistemas');
+        });
     }
 
     public function test_laboratory_can_reject_a_proof_and_customer_can_submit_another_before_expiry(): void
@@ -467,7 +477,7 @@ class LaboratorioReservasTest extends TestCase
         Storage::disk('local')->put($pago->comprobante_path, 'comprobante');
 
         Livewire::actingAs($laboratorioUsuario)->test(GestionReservas::class)
-            ->set('motivo', 'La imagen está borrosa')
+            ->set('motivosComprobante.'.$pago->id, 'La imagen está borrosa')
             ->call('rechazarComprobante', $pago->id)
             ->assertHasNoErrors();
 
@@ -486,6 +496,91 @@ class LaboratorioReservasTest extends TestCase
             ReservaPago::ESTADO_COMPROBANTE_RECIBIDO,
             $reserva->fresh()->pagos()->latest('id')->firstOrFail()->estado,
         );
+    }
+
+    public function test_laboratory_cancellation_emails_the_customer(): void
+    {
+        [$laboratorioUsuario, $laboratorio] = $this->crearLaboratorioUsuario();
+        $cliente = User::factory()->create();
+        $reserva = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'user_id' => $cliente->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+        ]);
+        Mail::fake();
+
+        Livewire::actingAs($laboratorioUsuario)->test(GestionReservas::class)
+            ->set('motivosCancelacion.'.$reserva->id, 'No hay disponibilidad')
+            ->call('cancelarReserva', $reserva->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(Reserva::ESTADO_CANCELADA, $reserva->fresh()->estado);
+        Mail::assertSent(ReservaCancelada::class, function (ReservaCancelada $mail) use ($cliente): bool {
+            $contenido = $mail->render();
+
+            return $mail->hasTo($cliente->email)
+                && str_contains($contenido, 'Reserva cancelada')
+                && str_contains($contenido, 'No hay disponibilidad')
+                && str_contains($contenido, 'Qslab Sistemas');
+        });
+    }
+
+    public function test_customer_cancellation_emails_the_customer(): void
+    {
+        $cliente = User::factory()->create();
+        $reserva = Reserva::factory()->create([
+            'user_id' => $cliente->id,
+            'estado' => Reserva::ESTADO_PENDIENTE_PAGO,
+        ]);
+        Mail::fake();
+
+        Livewire::actingAs($cliente)->test(MisReservas::class)
+            ->call('cancelar', $reserva->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(Reserva::ESTADO_CANCELADA, $reserva->fresh()->estado);
+        Mail::assertSent(ReservaCancelada::class, fn (ReservaCancelada $mail): bool => $mail->hasTo($cliente->email));
+    }
+
+    public function test_repeated_payment_and_reservation_fields_keep_independent_values(): void
+    {
+        [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+        $metodo = MetodoPagoLaboratorio::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        $reservas = collect([
+            Reserva::factory()->create([
+                'laboratorio_id' => $laboratorio->id,
+                'estado' => Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO,
+            ]),
+            Reserva::factory()->create([
+                'laboratorio_id' => $laboratorio->id,
+                'estado' => Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO,
+            ]),
+        ]);
+        $pagos = $reservas->map(fn (Reserva $reserva) => $reserva->pagos()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'metodo_pago_laboratorio_id' => $metodo->id,
+            'metodo' => $metodo->metodo,
+            'monto_bs' => $reserva->total_bs,
+            'estado' => ReservaPago::ESTADO_REEMBOLSO_PENDIENTE,
+        ]));
+        [$reservaUno, $reservaDos] = $reservas;
+        [$pagoUno, $pagoDos] = $pagos;
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->assertSeeHtml('wire:model="motivosRechazoReserva.'.$reservaUno->id.'"')
+            ->assertSeeHtml('wire:model="motivosRechazoReserva.'.$reservaDos->id.'"')
+            ->assertSeeHtml('wire:model="referenciasReembolso.'.$pagoUno->id.'"')
+            ->assertSeeHtml('wire:model="referenciasReembolso.'.$pagoDos->id.'"')
+            ->set('motivosRechazoReserva.'.$reservaUno->id, 'Motivo uno')
+            ->set('motivosRechazoReserva.'.$reservaDos->id, 'Motivo dos')
+            ->set('motivosCancelacion.'.$reservaUno->id, 'Cancelación uno')
+            ->set('motivosCancelacion.'.$reservaDos->id, 'Cancelación dos')
+            ->set('referenciasReembolso.'.$pagoUno->id, 'REF-UNO')
+            ->set('referenciasReembolso.'.$pagoDos->id, 'REF-DOS')
+            ->assertSet('motivosRechazoReserva.'.$reservaUno->id, 'Motivo uno')
+            ->assertSet('motivosRechazoReserva.'.$reservaDos->id, 'Motivo dos')
+            ->assertSet('referenciasReembolso.'.$pagoUno->id, 'REF-UNO')
+            ->assertSet('referenciasReembolso.'.$pagoDos->id, 'REF-DOS');
     }
 
     public function test_laboratory_reservations_are_shown_in_a_table_with_their_status(): void

@@ -1,8 +1,6 @@
 <div class="space-y-5">
     @error('pago') <p class="rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ $message }}</p> @enderror
     @error('reserva') <p class="rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ $message }}</p> @enderror
-    @error('motivo') <p class="rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ $message }}</p> @enderror
-    @error('referenciaReembolso') <p class="rounded-lg bg-red-50 p-4 text-sm text-red-700">{{ $message }}</p> @enderror
 
     <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table class="min-w-[1400px] w-full divide-y divide-slate-200 text-left text-sm">
@@ -33,7 +31,7 @@
                             default => ['label' => ucfirst(str_replace('_', ' ', $reserva->estado)), 'class' => 'bg-slate-100 text-slate-700'],
                         };
                     @endphp
-                    <tr class="align-top hover:bg-slate-50">
+                    <tr wire:key="reserva-{{ $reserva->id }}" class="align-top hover:bg-slate-50">
                         <td class="whitespace-nowrap px-4 py-4 font-semibold text-slate-900">
                             #{{ $reserva->id }}
                             <p class="mt-1 text-xs font-normal text-slate-500">Recibida {{ $reserva->created_at->format('d/m/Y') }}</p>
@@ -60,7 +58,8 @@
                         </td>
                         <td class="min-w-64 px-4 py-4">
                             @forelse ($reserva->pagos as $pago)
-                                <div @class(['space-y-1', 'border-t border-slate-200 pt-2 mt-2' => ! $loop->first])>
+                                <div wire:key="pago-{{ $pago->id }}"
+                                    @class(['space-y-1', 'border-t border-slate-200 pt-2 mt-2' => ! $loop->first])>
                                     <p class="font-medium text-slate-900">{{ ucfirst(str_replace('_', ' ', $pago->metodo)) }} · {{ ucfirst(str_replace('_', ' ', $pago->estado)) }}</p>
                                     <p class="text-xs text-slate-600">
                                         Ref: {{ $pago->referencia ?: '—' }} · {{ number_format((float) $pago->monto_bs, 2, ',', '.') }} Bs
@@ -76,13 +75,18 @@
                                             Confirmar pago recibido
                                         </button>
                                         <div class="flex flex-wrap gap-1">
-                                            <input wire:model="motivo" placeholder="Motivo de rechazo"
+                                            <input wire:key="motivo-comprobante-{{ $pago->id }}"
+                                                wire:model="motivosComprobante.{{ $pago->id }}"
+                                                placeholder="Motivo de rechazo"
                                                 class="w-36 rounded border-slate-300 text-xs">
                                             <button type="button" wire:click="rechazarComprobante({{ $pago->id }})"
                                                 class="rounded border border-red-300 px-2 py-1 text-xs font-semibold text-red-700">
                                                 Rechazar pago
                                             </button>
                                         </div>
+                                        @error('motivosComprobante.'.$pago->id)
+                                            <p class="text-xs text-red-600">{{ $message }}</p>
+                                        @enderror
                                     @elseif ($pago->estado === \App\Models\ReservaPago::ESTADO_RECHAZADO)
                                         <p class="text-xs text-red-700">
                                             Rechazado: {{ $pago->observacion_rechazo }} · {{ $pago->rechazado_en?->format('d/m/Y H:i') }}
@@ -90,13 +94,18 @@
                                     @endif
                                     @if ($pago->estado === \App\Models\ReservaPago::ESTADO_REEMBOLSO_PENDIENTE)
                                         <div class="space-y-1">
-                                            <input wire:model="referenciaReembolso" placeholder="Referencia del reembolso"
+                                            <input wire:key="referencia-reembolso-{{ $pago->id }}"
+                                                wire:model="referenciasReembolso.{{ $pago->id }}"
+                                                placeholder="Referencia del reembolso"
                                                 class="w-full rounded border-slate-300 text-xs">
                                             <button type="button" wire:click="registrarReembolso({{ $pago->id }})"
                                                 class="rounded bg-emerald-700 px-2 py-1 text-xs font-semibold text-white">
                                                 Registrar reembolso
                                             </button>
                                         </div>
+                                        @error('referenciasReembolso.'.$pago->id)
+                                            <p class="text-xs text-red-600">{{ $message }}</p>
+                                        @enderror
                                         <p class="text-xs text-slate-500">El reembolso se procesa fuera de la plataforma.</p>
                                     @elseif ($pago->estado === \App\Models\ReservaPago::ESTADO_REEMBOLSADO)
                                         <p class="text-xs text-emerald-700">
@@ -128,8 +137,13 @@
                                         class="w-full rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">
                                         Confirmar cita
                                     </button>
-                                    <input wire:model="motivo" placeholder="Motivo de rechazo"
+                                    <input wire:key="motivo-rechazo-reserva-{{ $reserva->id }}"
+                                        wire:model="motivosRechazoReserva.{{ $reserva->id }}"
+                                        placeholder="Motivo de rechazo"
                                         class="w-full rounded border-slate-300 text-xs">
+                                    @error('motivosRechazoReserva.'.$reserva->id)
+                                        <p class="text-xs text-red-600">{{ $message }}</p>
+                                    @enderror
                                     <button type="button" wire:click="rechazarReserva({{ $reserva->id }})"
                                         class="w-full rounded bg-red-700 px-3 py-2 text-xs font-semibold text-white">
                                         Rechazar y reembolsar
@@ -146,8 +160,13 @@
                                     \App\Models\Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO,
                                     \App\Models\Reserva::ESTADO_ACEPTADA,
                                 ], true) && $reserva->prueba_realizada_en === null)
-                                    <input wire:model="motivo" placeholder="Motivo de cancelación (opcional)"
+                                    <input wire:key="motivo-cancelacion-{{ $reserva->id }}"
+                                        wire:model="motivosCancelacion.{{ $reserva->id }}"
+                                        placeholder="Motivo de cancelación (opcional)"
                                         class="w-full rounded border-slate-300 text-xs">
+                                    @error('motivosCancelacion.'.$reserva->id)
+                                        <p class="text-xs text-red-600">{{ $message }}</p>
+                                    @enderror
                                     <button type="button" wire:click="cancelarReserva({{ $reserva->id }})"
                                         wire:confirm="¿Cancelar? Si hubo un pago, quedará pendiente el reembolso completo."
                                         class="w-full rounded border border-red-300 px-3 py-2 text-xs text-red-700">

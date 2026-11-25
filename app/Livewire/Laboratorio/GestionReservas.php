@@ -2,10 +2,13 @@
 
 namespace App\Livewire\Laboratorio;
 
+use App\Mail\ReembolsoRegistrado;
+use App\Mail\ReservaCancelada;
 use App\Models\Reserva;
 use App\Models\ReservaPago;
 use App\Services\Reservas\TasaBcvService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -16,9 +19,13 @@ class GestionReservas extends Component
 {
     use WithPagination;
 
-    public string $motivo = '';
+    public array $motivosComprobante = [];
 
-    public string $referenciaReembolso = '';
+    public array $motivosRechazoReserva = [];
+
+    public array $motivosCancelacion = [];
+
+    public array $referenciasReembolso = [];
 
     public function boot(): void
     {
@@ -77,7 +84,8 @@ class GestionReservas extends Component
 
     public function rechazarComprobante(int $pagoId): void
     {
-        $this->validate(['motivo' => ['required', 'string', 'min:4', 'max:1000']]);
+        $campoMotivo = "motivosComprobante.{$pagoId}";
+        $this->validate([$campoMotivo => ['required', 'string', 'min:4', 'max:1000']]);
 
         DB::transaction(function () use ($pagoId): void {
             $laboratorioId = auth()->user()->laboratorio->id;
@@ -107,11 +115,12 @@ class GestionReservas extends Component
                 'estado' => ReservaPago::ESTADO_RECHAZADO,
                 'revisado_por' => auth()->id(),
                 'rechazado_en' => now(),
-                'observacion_rechazo' => trim($this->motivo),
+                'observacion_rechazo' => trim($this->motivosComprobante[$pagoId]),
             ]);
         });
 
-        $this->reset('motivo');
+        unset($this->motivosComprobante[$pagoId]);
+        $this->resetValidation($campoMotivo);
     }
 
     public function aceptarReserva(int $reservaId): void
@@ -138,7 +147,8 @@ class GestionReservas extends Component
 
     public function rechazarReserva(int $reservaId): void
     {
-        $this->validate(['motivo' => ['required', 'string', 'min:4', 'max:1000']]);
+        $campoMotivo = "motivosRechazoReserva.{$reservaId}";
+        $this->validate([$campoMotivo => ['required', 'string', 'min:4', 'max:1000']]);
 
         DB::transaction(function () use ($reservaId): void {
             $reserva = $this->reservaDelLaboratorio($reservaId);
@@ -155,13 +165,14 @@ class GestionReservas extends Component
             $reserva->update([
                 'estado' => Reserva::ESTADO_RECHAZADA,
                 'respuesta_laboratorio_en' => now(),
-                'observacion_laboratorio' => trim($this->motivo),
+                'observacion_laboratorio' => trim($this->motivosRechazoReserva[$reservaId]),
             ]);
             $reserva->pagos()->where('estado', ReservaPago::ESTADO_VERIFICADO)
                 ->update(['estado' => ReservaPago::ESTADO_REEMBOLSO_PENDIENTE]);
         });
 
-        $this->reset('motivo');
+        unset($this->motivosRechazoReserva[$reservaId]);
+        $this->resetValidation($campoMotivo);
     }
 
     public function marcarRealizada(int $reservaId): void
@@ -191,11 +202,10 @@ class GestionReservas extends Component
 
     public function registrarReembolso(int $pagoId): void
     {
-        $this->validate([
-            'referenciaReembolso' => ['required', 'string', 'max:100'],
-        ]);
+        $campoReferencia = "referenciasReembolso.{$pagoId}";
+        $this->validate([$campoReferencia => ['required', 'string', 'max:100']]);
 
-        DB::transaction(function () use ($pagoId): void {
+        $pago = DB::transaction(function () use ($pagoId): ReservaPago {
             $pago = ReservaPago::query()
                 ->where('laboratorio_id', auth()->user()->laboratorio->id)
                 ->lockForUpdate()
@@ -203,25 +213,34 @@ class GestionReservas extends Component
 
             if ($pago->estado !== ReservaPago::ESTADO_REEMBOLSO_PENDIENTE) {
                 throw ValidationException::withMessages([
-                    'referenciaReembolso' => 'Este pago no tiene un reembolso pendiente.',
+                    $campoReferencia => 'Este pago no tiene un reembolso pendiente.',
                 ]);
             }
 
             $pago->update([
                 'estado' => ReservaPago::ESTADO_REEMBOLSADO,
-                'referencia_reembolso' => trim($this->referenciaReembolso),
+                'referencia_reembolso' => trim($this->referenciasReembolso[$pagoId]),
                 'reembolsado_en' => now(),
                 'revisado_por' => auth()->id(),
             ]);
+
+            return $pago;
         });
-        $this->reset('referenciaReembolso');
+
+        $pago->loadMissing(['reserva.comprador', 'reserva.laboratorio']);
+        Mail::to($pago->reserva->comprador->email, $pago->reserva->comprador->name)
+            ->send(new ReembolsoRegistrado($pago));
+
+        unset($this->referenciasReembolso[$pagoId]);
+        $this->resetValidation($campoReferencia);
     }
 
     public function cancelarReserva(int $reservaId): void
     {
-        $this->validate(['motivo' => ['nullable', 'string', 'max:1000']]);
+        $campoMotivo = "motivosCancelacion.{$reservaId}";
+        $this->validate([$campoMotivo => ['nullable', 'string', 'max:1000']]);
 
-        DB::transaction(function () use ($reservaId): void {
+        $reserva = DB::transaction(function () use ($reservaId): Reserva {
             $reserva = $this->reservaDelLaboratorio($reservaId);
 
             if (
@@ -242,10 +261,18 @@ class GestionReservas extends Component
                 ->update(['estado' => ReservaPago::ESTADO_REEMBOLSO_PENDIENTE]);
             $reserva->update([
                 'estado' => Reserva::ESTADO_CANCELADA,
-                'observacion_laboratorio' => trim($this->motivo) ?: null,
+                'observacion_laboratorio' => trim($this->motivosCancelacion[$reservaId] ?? '') ?: null,
             ]);
+
+            return $reserva;
         });
-        $this->reset('motivo');
+
+        $reserva->loadMissing(['comprador', 'laboratorio']);
+        Mail::to($reserva->comprador->email, $reserva->comprador->name)
+            ->send(new ReservaCancelada($reserva));
+
+        unset($this->motivosCancelacion[$reservaId]);
+        $this->resetValidation($campoMotivo);
     }
 
     public function render(): View

@@ -2,10 +2,12 @@
 
 namespace App\Livewire\Reservas;
 
+use App\Mail\ReservaCancelada;
 use App\Models\MetodoPagoLaboratorio;
 use App\Models\Reserva;
 use App\Models\ReservaPago;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -118,7 +120,7 @@ class MisReservas extends Component
 
     public function cancelar(int $reservaId): void
     {
-        DB::transaction(function () use ($reservaId): void {
+        $reserva = DB::transaction(function () use ($reservaId): Reserva {
             $reserva = Reserva::query()
                 ->where('user_id', auth()->id())
                 ->lockForUpdate()
@@ -142,7 +144,13 @@ class MisReservas extends Component
                 ->update(['estado' => ReservaPago::ESTADO_REEMBOLSO_PENDIENTE]);
 
             $reserva->update(['estado' => Reserva::ESTADO_CANCELADA]);
+
+            return $reserva;
         });
+
+        $reserva->loadMissing(['comprador', 'laboratorio']);
+        Mail::to($reserva->comprador->email, $reserva->comprador->name)
+            ->send(new ReservaCancelada($reserva));
 
         session()->flash('message', 'Reserva cancelada. Si había un pago enviado, el laboratorio registrará el reembolso.');
     }

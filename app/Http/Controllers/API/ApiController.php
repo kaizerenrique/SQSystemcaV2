@@ -171,6 +171,8 @@ class ApiController extends Controller
                 throw $e;
             }
 
+            $this->vincularReserva($historial);
+
             return response()->json([
                 "status" => 201,
                 "message" => "Documento subido exitosamente",
@@ -194,6 +196,22 @@ class ApiController extends Controller
                 'message' => 'Error al subir el documento',
                 'error' => config('app.debug') ? $e->getMessage() : null
             ], 500);
+        }
+    }
+
+    /**
+     * Intenta asociar el documento con la reserva correspondiente.
+     * Un fallo aquí nunca debe impedir que el PDF quede guardado.
+     */
+    private function vincularReserva(Historial $historial): void
+    {
+        try {
+            app(\App\Services\Reservas\VincularResultadoAutomatico::class)->intentar($historial);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('No se pudo vincular el resultado a una reserva.', [
+                'historial_id' => $historial->id,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 

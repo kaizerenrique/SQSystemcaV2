@@ -25,6 +25,24 @@ class Reserva extends Model
 
     public const ESTADO_COMPLETADA = 'completada';
 
+    /**
+     * Ciclo de cumplimiento: independiente del estado comercial.
+     * Indica si el paciente asistió y si el resultado ya fue entregado.
+     */
+    public const CUMPLIMIENTO_PENDIENTE = 'pendiente';
+
+    public const CUMPLIMIENTO_PROGRAMADA = 'programada';
+
+    public const CUMPLIMIENTO_EN_PROCESO = 'en_proceso';
+
+    public const CUMPLIMIENTO_RESULTADO_LISTO = 'resultado_listo';
+
+    public const CUMPLIMIENTO_COMPLETADA = 'completada';
+
+    public const CUMPLIMIENTO_NO_ASISTIO = 'no_asistio';
+
+    public const CUMPLIMIENTO_CANCELADA = 'cancelada';
+
     protected $fillable = [
         'laboratorio_id',
         'user_id',
@@ -46,6 +64,14 @@ class Reserva extends Model
         'respuesta_laboratorio_en',
         'observacion_laboratorio',
         'prueba_realizada_en',
+        'estado_cumplimiento',
+        'asistencia_confirmada_en',
+        'atendida_por',
+        'resultado_historial_id',
+        'resultado_subido_en',
+        'resultado_entregado_en',
+        'cumplimiento_completado_en',
+        'motivo_no_asistio',
     ];
 
     protected function casts(): array
@@ -61,6 +87,10 @@ class Reserva extends Model
             'cotizacion_expira_en' => 'datetime',
             'respuesta_laboratorio_en' => 'datetime',
             'prueba_realizada_en' => 'datetime',
+            'asistencia_confirmada_en' => 'datetime',
+            'resultado_subido_en' => 'datetime',
+            'resultado_entregado_en' => 'datetime',
+            'cumplimiento_completado_en' => 'datetime',
         ];
     }
 
@@ -87,5 +117,15 @@ class Reserva extends Model
     public function pagos(): HasMany
     {
         return $this->hasMany(ReservaPago::class);
+    }
+
+    public function resultadoHistorial(): BelongsTo
+    {
+        return $this->belongsTo(Historial::class, 'resultado_historial_id');
+    }
+
+    public function atendidaPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'atendida_por');
     }
 }

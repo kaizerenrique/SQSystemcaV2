@@ -8,6 +8,7 @@ use App\Livewire\Laboratorio\GestionReservas;
 use App\Livewire\Reservas\MisReservas;
 use App\Mail\ReembolsoRegistrado;
 use App\Mail\ReservaCancelada;
+use App\Mail\ResultadoDisponible;
 use App\Models\Banco;
 use App\Models\Estado;
 use App\Models\Laboratorio;
@@ -21,6 +22,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -567,9 +570,11 @@ class LaboratorioReservasTest extends TestCase
         [$pagoUno, $pagoDos] = $pagos;
 
         Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->call('abrirDetalle', $reservaUno->id)
             ->assertSeeHtml('wire:model="motivosRechazoReserva.'.$reservaUno->id.'"')
-            ->assertSeeHtml('wire:model="motivosRechazoReserva.'.$reservaDos->id.'"')
             ->assertSeeHtml('wire:model="referenciasReembolso.'.$pagoUno->id.'"')
+            ->call('abrirDetalle', $reservaDos->id)
+            ->assertSeeHtml('wire:model="motivosRechazoReserva.'.$reservaDos->id.'"')
             ->assertSeeHtml('wire:model="referenciasReembolso.'.$pagoDos->id.'"')
             ->set('motivosRechazoReserva.'.$reservaUno->id, 'Motivo uno')
             ->set('motivosRechazoReserva.'.$reservaDos->id, 'Motivo dos')
@@ -583,7 +588,7 @@ class LaboratorioReservasTest extends TestCase
             ->assertSet('referenciasReembolso.'.$pagoDos->id, 'REF-DOS');
     }
 
-    public function test_laboratory_reservations_are_shown_in_a_table_with_their_status(): void
+    public function test_laboratory_reservations_are_shown_with_their_status_and_next_action(): void
     {
         [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
         $reserva = Reserva::factory()->create([
@@ -595,10 +600,42 @@ class LaboratorioReservasTest extends TestCase
         ]);
 
         Livewire::actingAs($usuario)->test(GestionReservas::class)
-            ->assertSeeHtml('<table')
-            ->assertSee('#'.$reserva->id)
+            ->assertSee('Reserva #'.$reserva->id)
             ->assertSee('Pendiente de revisión del laboratorio')
-            ->assertDontSee('#'.$otraReserva->id);
+            ->assertSee('Revisar pago')
+            ->assertDontSee('Reserva #'.$otraReserva->id);
+    }
+
+    public function test_laboratory_cards_show_the_next_fulfillment_action(): void
+    {
+        [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+
+        $porAsistencia = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_PROGRAMADA,
+            'fecha_preferida' => now()->subDay()->toDateString(),
+            'hora_preferida' => '08:00:00',
+        ]);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->assertSee('Confirmar asistencia')
+            ->call('confirmarAsistencia', $porAsistencia->id)
+            ->assertHasNoErrors()
+            ->assertSet('filtro', 'todas');
+
+        $porNotificar = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_RESULTADO_LISTO,
+            'asistencia_confirmada_en' => now()->subDay(),
+            'resultado_subido_en' => now()->subDay(),
+        ]);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->assertSee('Notificar resultado')
+            ->call('abrirDetalle', $porNotificar->id)
+            ->assertSet('mostrarDetalle', true);
     }
 
     public function test_non_laboratory_users_cannot_open_laboratory_reservation_management(): void
@@ -609,6 +646,114 @@ class LaboratorioReservasTest extends TestCase
 
         Livewire::actingAs($usuario)->test(GestionReservas::class)
             ->assertForbidden();
+    }
+
+
+    public function test_laboratory_completes_the_reservation_after_delivering_the_result(): void
+    {
+        [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+        Mail::fake();
+        Storage::fake('local');
+
+        $reserva = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_PROGRAMADA,
+            'fecha_preferida' => now()->subDay()->toDateString(),
+            'hora_preferida' => '08:00:00',
+        ]);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->call('abrirDetalle', $reserva->id)
+            ->assertSet('mostrarDetalle', true)
+            ->call('confirmarAsistencia', $reserva->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(Reserva::CUMPLIMIENTO_EN_PROCESO, $reserva->fresh()->estado_cumplimiento);
+
+        // El PDF llega desde la aplicación de laboratorio por la API.
+        config(['app.url' => 'http://localhost']);
+        $codigo = Str::random(21);
+        Sanctum::actingAs($usuario);
+
+        $this->postJson('/api/subir-documento', [
+            'file' => 'data:application/pdf;base64,'.base64_encode("%PDF-1.4\nresultado"),
+            'persona_id' => $reserva->persona_id,
+            'url_code' => $codigo,
+            'url_simbol' => "http://localhost/documentos/{$codigo}",
+        ])->assertCreated();
+
+        $this->app['auth']->forgetGuards();
+
+        $reserva->refresh();
+
+        $this->assertSame(Reserva::CUMPLIMIENTO_RESULTADO_LISTO, $reserva->estado_cumplimiento);
+        $this->assertNotNull($reserva->resultadoHistorial);
+        Storage::disk('local')->assertExists($reserva->resultadoHistorial->nombreArchivo);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->call('abrirDetalle', $reserva->id)
+            ->call('notificarResultado', $reserva->id)
+            ->assertHasNoErrors();
+
+        $reserva->refresh();
+
+        $this->assertSame(Reserva::CUMPLIMIENTO_COMPLETADA, $reserva->estado_cumplimiento);
+        $this->assertNotNull($reserva->cumplimiento_completado_en);
+
+        Mail::assertSent(ResultadoDisponible::class, fn ($mail) => $mail->reserva->is($reserva));
+    }
+
+    public function test_laboratory_can_mark_the_reservation_as_no_show(): void
+    {
+        [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+
+        $reserva = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_PROGRAMADA,
+        ]);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->call('abrirDetalle', $reserva->id)
+            ->set('motivoInasistencia', 'El paciente no se presentó')
+            ->call('marcarInasistencia')
+            ->assertHasNoErrors();
+
+        $reserva->refresh();
+
+        $this->assertSame(Reserva::CUMPLIMIENTO_NO_ASISTIO, $reserva->estado_cumplimiento);
+        $this->assertSame('El paciente no se presentó', $reserva->motivo_no_asistio);
+    }
+
+
+    public function test_laboratory_can_filter_reservations_by_fulfillment_queue(): void
+    {
+        [$usuario, $laboratorio] = $this->crearLaboratorioUsuario();
+
+        $programada = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_PROGRAMADA,
+            'fecha_preferida' => now()->subDay()->toDateString(),
+            'hora_preferida' => '08:00:00',
+        ]);
+
+        $porNotificar = Reserva::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_RESULTADO_LISTO,
+            'asistencia_confirmada_en' => now()->subDay(),
+            'resultado_subido_en' => now()->subDay(),
+        ]);
+
+        Livewire::actingAs($usuario)->test(GestionReservas::class)
+            ->set('filtro', 'por_asistencia')
+            ->assertSee('Reserva #'.$programada->id)
+            ->assertDontSee('Reserva #'.$porNotificar->id)
+            ->set('filtro', 'por_notificar')
+            ->assertSee('Reserva #'.$porNotificar->id)
+            ->assertDontSee('Reserva #'.$programada->id);
     }
 
     private function crearLaboratorioUsuario(): array

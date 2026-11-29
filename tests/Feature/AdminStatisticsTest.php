@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Livewire\Administracion\EstadisticasWeb;
+use App\Models\Laboratorio;
+use App\Models\LaboratorioPrueba;
 use App\Models\Persona;
+use App\Models\Reserva;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,5 +78,81 @@ class AdminStatisticsTest extends TestCase
         Livewire::actingAs($admin)
             ->test(EstadisticasWeb::class)
             ->assertViewHas('dailyStats', fn ($dailyStats) => $dailyStats->count() === 10);
+    }
+
+    public function test_laboratory_health_distinguishes_operating_from_inactive_labs(): void
+    {
+        $admin = $this->administrador();
+
+        $operando = Laboratorio::factory()->create(['nombre' => 'Lab Operando']);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $operando->id, 'activa' => true]);
+        Reserva::factory()->create([
+            'laboratorio_id' => $operando->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_COMPLETADA,
+            'asistencia_confirmada_en' => now()->subDays(3),
+            'resultado_subido_en' => now()->subDays(2),
+            'resultado_entregado_en' => now()->subDays(2),
+            'cumplimiento_completado_en' => now()->subDays(2),
+        ]);
+
+        $enMarcha = Laboratorio::factory()->create(['nombre' => 'Lab En Marcha']);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $enMarcha->id, 'activa' => true]);
+        Reserva::factory()->create([
+            'laboratorio_id' => $enMarcha->id,
+            'estado' => Reserva::ESTADO_ACEPTADA,
+            'estado_cumplimiento' => Reserva::CUMPLIMIENTO_EN_PROCESO,
+            'asistencia_confirmada_en' => now()->subDay(),
+        ]);
+
+        Laboratorio::factory()->create(['nombre' => 'Lab Sin Configurar']);
+
+        Livewire::actingAs($admin)->test(EstadisticasWeb::class)
+            ->assertViewHas('resumenLaboratorios', fn (array $resumen): bool => $resumen['operando'] === 1
+                && $resumen['en_marcha'] === 1
+                && $resumen['sin_configurar'] === 1)
+            ->assertSee('Lab Operando')
+            ->assertSee('Lab En Marcha')
+            ->assertSee('Rendimiento por laboratorio')
+            ->assertSee('Salud de la red');
+    }
+
+    public function test_period_filter_changes_the_reported_window(): void
+    {
+        $admin = $this->administrador();
+
+        $laboratorio = Laboratorio::factory()->create();
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id, 'activa' => true]);
+
+        $antigua = Reserva::factory()->create(['laboratorio_id' => $laboratorio->id]);
+        $antigua->forceFill(['created_at' => now()->subDays(20)])->save();
+
+        Livewire::actingAs($admin)->test(EstadisticasWeb::class)
+            ->assertViewHas('reservasPeriodo', 1)
+            ->set('periodo', '7')
+            ->assertViewHas('reservasPeriodo', 0);
+    }
+
+    public function test_statistics_page_renders_without_laboratory_data(): void
+    {
+        $admin = $this->administrador();
+
+        Livewire::actingAs($admin)->test(EstadisticasWeb::class)
+            ->assertOk()
+            ->assertSee('No hay laboratorios registrados')
+            ->assertSee('Sin entregas registradas');
+    }
+
+    private function administrador(): User
+    {
+        Role::firstOrCreate(['name' => 'Administrador', 'guard_name' => 'web']);
+        Permission::firstOrCreate(['name' => 'menuAdmin', 'guard_name' => 'web']);
+
+        $admin = User::factory()->create();
+        $admin->forceFill(['email_verified_at' => now()])->save();
+        $admin->assignRole('Administrador');
+        $admin->givePermissionTo('menuAdmin');
+
+        return $admin;
     }
 }

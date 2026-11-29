@@ -19,6 +19,10 @@ export default {
         'bg-danger-500', 'text-danger-500', 'bg-info-500', 'text-info-500',
         'bg-brand-50', 'bg-accent-50', 'bg-success-50', 'bg-warning-50',
         'bg-danger-50', 'bg-info-50',
+        // Badges de cumplimiento devueltos desde PHP (badgeCumplimiento).
+        'text-brand-700', 'bg-warning-100', 'text-warning-800',
+        'bg-info-100', 'text-info-700', 'bg-success-100', 'text-success-800',
+        'bg-danger-100', 'text-danger-800', 'bg-slate-100', 'text-slate-700',
     ],
 
     theme: {

@@ -4,6 +4,7 @@ namespace App\Livewire\Catalogo;
 
 use App\Models\Laboratorio;
 use App\Models\LaboratorioPrueba;
+use Carbon\Carbon;
 use Illuminate\View\View;
 use Livewire\Component;
 
@@ -48,9 +49,59 @@ class PerfilLaboratorio extends Component
         session()->flash('catalogo_mensaje', 'Prueba agregada al carrito.');
     }
 
+    public function quitarPrueba(int $pruebaId): void
+    {
+        $carrito = session('catalogo_carrito', ['laboratorio_id' => null, 'items' => []]);
+        $items = $carrito['items'] ?? [];
+
+        if (! isset($items[$pruebaId])) {
+            return;
+        }
+
+        $items[$pruebaId]--;
+
+        if ($items[$pruebaId] <= 0) {
+            unset($items[$pruebaId]);
+        }
+
+        if ($items === []) {
+            session()->forget('catalogo_carrito');
+
+            return;
+        }
+
+        $carrito['items'] = $items;
+        session()->put('catalogo_carrito', $carrito);
+    }
+
     public function vaciarCarrito(): void
     {
         session()->forget('catalogo_carrito');
+    }
+
+    /**
+     * @return array{estado: string, etiqueta: string}
+     */
+    public function apertura(): array
+    {
+        $horario = $this->laboratorio->horarioParaFecha(Carbon::now());
+
+        if ($horario === null || empty($horario['desde']) || empty($horario['hasta'])) {
+            return ['estado' => 'sin_horario', 'etiqueta' => 'Horario no publicado'];
+        }
+
+        if (! ($horario['activo'] ?? false)) {
+            return ['estado' => 'cerrado', 'etiqueta' => 'Cerrado hoy'];
+        }
+
+        $ahora = Carbon::now()->format('H:i');
+        $abierto = $ahora >= substr((string) $horario['desde'], 0, 5)
+            && $ahora <= substr((string) $horario['hasta'], 0, 5);
+
+        return [
+            'estado' => $abierto ? 'abierto' : 'cerrado',
+            'etiqueta' => $abierto ? 'Abierto ahora' : 'Cerrado ahora',
+        ];
     }
 
     public function render(): View
@@ -60,8 +111,24 @@ class PerfilLaboratorio extends Component
             ->orderBy('nombre')
             ->get();
         $carrito = session('catalogo_carrito', ['laboratorio_id' => null, 'items' => []]);
-        $cantidadEnCarrito = array_sum($carrito['items'] ?? []);
+        $items = $carrito['items'] ?? [];
+        $cantidadEnCarrito = array_sum($items);
 
-        return view('livewire.catalogo.perfil-laboratorio', compact('pruebas', 'cantidadEnCarrito'));
+        $pruebasEnCarrito = $items === []
+            ? collect()
+            : $this->laboratorio->pruebas()->whereIn('id', array_keys($items))->get();
+
+        $totalCarrito = $pruebasEnCarrito->sum(
+            fn (LaboratorioPrueba $prueba): float => (float) $prueba->precio_usd * (int) ($items[$prueba->id] ?? 0)
+        );
+
+        return view('livewire.catalogo.perfil-laboratorio', [
+            'pruebas' => $pruebas,
+            'cantidadEnCarrito' => $cantidadEnCarrito,
+            'items' => $items,
+            'pruebasEnCarrito' => $pruebasEnCarrito,
+            'totalCarrito' => $totalCarrito,
+            'apertura' => $this->apertura(),
+        ]);
     }
 }

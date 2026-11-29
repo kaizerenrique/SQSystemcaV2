@@ -4,8 +4,10 @@ namespace App\Livewire\Laboratorio;
 
 use App\Mail\ReembolsoRegistrado;
 use App\Mail\ReservaCancelada;
+use App\Mail\ResultadoDisponible;
 use App\Models\Reserva;
 use App\Models\ReservaPago;
+use App\Services\Reservas\CumplimientoReserva;
 use App\Services\Reservas\TasaBcvService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -26,6 +28,14 @@ class GestionReservas extends Component
     public array $motivosCancelacion = [];
 
     public array $referenciasReembolso = [];
+
+    public bool $mostrarDetalle = false;
+
+    public ?int $reservaDetalleId = null;
+
+    public string $motivoInasistencia = '';
+
+    public string $filtro = 'todas';
 
     public function boot(): void
     {
@@ -175,29 +185,92 @@ class GestionReservas extends Component
         $this->resetValidation($campoMotivo);
     }
 
-    public function marcarRealizada(int $reservaId): void
+    public function abrirDetalle(int $reservaId): void
     {
-        DB::transaction(function () use ($reservaId): void {
-            $reserva = $this->reservaDelLaboratorio($reservaId);
+        $this->reservaDelLaboratorio($reservaId);
 
-            if ($reserva->estado !== Reserva::ESTADO_ACEPTADA || $reserva->prueba_realizada_en !== null) {
-                throw ValidationException::withMessages([
-                    'reserva' => 'Solo se puede completar una reserva aceptada y aún no realizada.',
-                ]);
-            }
+        $this->reservaDetalleId = $reservaId;
+        $this->mostrarDetalle = true;
+        $this->motivoInasistencia = '';
+        $this->resetValidation();
+    }
 
-            $fechaHora = $reserva->fecha_preferida->format('Y-m-d').' '.$reserva->hora_preferida;
-            if (now()->lt($fechaHora)) {
-                throw ValidationException::withMessages([
-                    'reserva' => 'No se puede marcar como realizada antes de la cita propuesta.',
-                ]);
-            }
+    public function cerrarDetalle(): void
+    {
+        $this->mostrarDetalle = false;
+        $this->reservaDetalleId = null;
+        $this->motivoInasistencia = '';
+        $this->resetValidation();
+    }
 
-            $reserva->update([
-                'estado' => Reserva::ESTADO_COMPLETADA,
-                'prueba_realizada_en' => now(),
-            ]);
-        });
+    public function confirmarAsistencia(int $reservaId, CumplimientoReserva $cumplimiento): void
+    {
+        $reserva = $this->reservaDelLaboratorio($reservaId);
+
+        $cumplimiento->confirmarAsistencia($reserva, auth()->user());
+
+        session()->flash('message', 'Asistencia confirmada. La reserva quedó en proceso.');
+    }
+
+    public function marcarInasistencia(CumplimientoReserva $cumplimiento): void
+    {
+        $this->validate([
+            'motivoInasistencia' => ['required', 'string', 'min:4', 'max:1000'],
+        ]);
+
+        $cumplimiento->marcarNoAsistio(
+            $this->reservaDelLaboratorio($this->reservaDetalleId),
+            $this->motivoInasistencia
+        );
+
+        $this->motivoInasistencia = '';
+        session()->flash('message', 'Inasistencia registrada.');
+    }
+
+    public function notificarResultado(int $reservaId, CumplimientoReserva $cumplimiento): void
+    {
+        $reserva = $this->reservaDelLaboratorio($reservaId);
+
+        $cumplimiento->entregarResultado($reserva);
+
+        $reserva->loadMissing(['comprador', 'laboratorio', 'resultadoHistorial']);
+
+        Mail::to($reserva->comprador->email, $reserva->comprador->name)
+            ->send(new ResultadoDisponible($reserva));
+
+        session()->flash('message', 'Paciente notificado. La reserva quedó completada.');
+    }
+
+    public function updatedFiltro(): void
+    {
+        $this->resetPage();
+    }
+
+    public function badgeReserva(string $estado): array
+    {
+        return match ($estado) {
+            Reserva::ESTADO_PENDIENTE_PAGO => ['label' => 'Pendiente de pago', 'class' => 'bg-warning-100 text-warning-800'],
+            Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO => ['label' => 'Pendiente de revisión del laboratorio', 'class' => 'bg-info-100 text-info-700'],
+            Reserva::ESTADO_ACEPTADA => ['label' => 'Confirmada', 'class' => 'bg-success-100 text-success-800'],
+            Reserva::ESTADO_RECHAZADA => ['label' => 'Rechazada', 'class' => 'bg-danger-100 text-danger-800'],
+            Reserva::ESTADO_CANCELADA => ['label' => 'Cancelada', 'class' => 'bg-slate-100 text-slate-700'],
+            Reserva::ESTADO_EXPIRADA => ['label' => 'Expirada', 'class' => 'bg-slate-100 text-slate-700'],
+            Reserva::ESTADO_COMPLETADA => ['label' => 'Completada', 'class' => 'bg-success-100 text-success-800'],
+            default => ['label' => ucfirst(str_replace('_', ' ', $estado)), 'class' => 'bg-slate-100 text-slate-700'],
+        };
+    }
+
+    public function badgeCumplimiento(string $estado): array
+    {
+        return match ($estado) {
+            Reserva::CUMPLIMIENTO_PROGRAMADA => ['label' => 'Programada', 'class' => 'bg-brand-50 text-brand-700'],
+            Reserva::CUMPLIMIENTO_EN_PROCESO => ['label' => 'En proceso', 'class' => 'bg-warning-100 text-warning-800'],
+            Reserva::CUMPLIMIENTO_RESULTADO_LISTO => ['label' => 'Resultado listo', 'class' => 'bg-info-100 text-info-700'],
+            Reserva::CUMPLIMIENTO_COMPLETADA => ['label' => 'Completada', 'class' => 'bg-success-100 text-success-800'],
+            Reserva::CUMPLIMIENTO_NO_ASISTIO => ['label' => 'No asistió', 'class' => 'bg-danger-100 text-danger-800'],
+            Reserva::CUMPLIMIENTO_CANCELADA => ['label' => 'Cancelada', 'class' => 'bg-slate-100 text-slate-700'],
+            default => ['label' => 'Pendiente', 'class' => 'bg-slate-100 text-slate-700'],
+        };
     }
 
     public function registrarReembolso(int $pagoId): void
@@ -277,13 +350,56 @@ class GestionReservas extends Component
 
     public function render(): View
     {
-        $reservas = Reserva::query()
-            ->where('laboratorio_id', auth()->user()->laboratorio->id)
-            ->with(['comprador', 'items', 'pagos.metodoPagoLaboratorio'])
-            ->latest()
-            ->paginate(12);
+        $laboratorioId = auth()->user()->laboratorio->id;
 
-        return view('livewire.laboratorio.gestion-reservas', compact('reservas'));
+        $query = Reserva::query()
+            ->where('laboratorio_id', $laboratorioId)
+            ->with(['comprador', 'items', 'pagos.metodoPagoLaboratorio', 'resultadoHistorial'])
+            ->latest();
+
+        if ($this->filtro === 'por_revisar') {
+            $query->where(function ($query): void {
+                $query->where('estado', Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO)
+                    ->orWhereHas('pagos', fn ($pago) => $pago->where('estado', ReservaPago::ESTADO_COMPROBANTE_RECIBIDO));
+            });
+        } elseif ($this->filtro === 'por_asistencia') {
+            $query->where('estado_cumplimiento', Reserva::CUMPLIMIENTO_PROGRAMADA);
+        } elseif ($this->filtro === 'esperando_resultado') {
+            $query->where('estado_cumplimiento', Reserva::CUMPLIMIENTO_EN_PROCESO);
+        } elseif ($this->filtro === 'por_notificar') {
+            $query->where('estado_cumplimiento', Reserva::CUMPLIMIENTO_RESULTADO_LISTO);
+        } elseif ($this->filtro === 'completadas') {
+            $query->where('estado_cumplimiento', Reserva::CUMPLIMIENTO_COMPLETADA);
+        } elseif ($this->filtro === 'sin_asistencia') {
+            $query->where('estado_cumplimiento', Reserva::CUMPLIMIENTO_NO_ASISTIO);
+        }
+
+        $reservas = $query->paginate(10);
+
+        $totalReservas = Reserva::query()->where('laboratorio_id', $laboratorioId)->count();
+
+        $conteos = Reserva::query()
+            ->where('laboratorio_id', $laboratorioId)
+            ->selectRaw('estado_cumplimiento, count(*) as total')
+            ->groupBy('estado_cumplimiento')
+            ->pluck('total', 'estado_cumplimiento');
+
+        $porRevisar = Reserva::query()
+            ->where('laboratorio_id', $laboratorioId)
+            ->where(function ($query): void {
+                $query->where('estado', Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO)
+                    ->orWhereHas('pagos', fn ($pago) => $pago->where('estado', ReservaPago::ESTADO_COMPROBANTE_RECIBIDO));
+            })
+            ->count();
+
+        $detalle = $this->reservaDetalleId
+            ? Reserva::query()
+                ->where('laboratorio_id', $laboratorioId)
+                ->with(['comprador', 'items', 'pagos.metodoPagoLaboratorio', 'resultadoHistorial'])
+                ->find($this->reservaDetalleId)
+            : null;
+
+        return view('livewire.laboratorio.gestion-reservas', compact('reservas', 'conteos', 'porRevisar', 'totalReservas', 'detalle'));
     }
 
     private function reservaDelLaboratorio(int $reservaId): Reserva

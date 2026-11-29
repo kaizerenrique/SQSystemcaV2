@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Catalogo\ListaLaboratorios;
 use App\Livewire\Catalogo\PerfilLaboratorio;
 use App\Livewire\Reservas\CheckoutReserva;
 use App\Mail\CodigoVerificacionPerfil;
+use App\Models\Estado;
 use App\Models\Laboratorio;
 use App\Models\LaboratorioPrueba;
 use App\Models\MetodoPagoLaboratorio;
@@ -498,6 +500,89 @@ class CatalogoReservasTest extends TestCase
 
         $this->assertSame(Reserva::ESTADO_EXPIRADA, $sinComprobante->fresh()->estado);
         $this->assertSame(Reserva::ESTADO_PENDIENTE_PAGO, $conComprobante->fresh()->estado);
+    }
+
+    public function test_catalog_filters_laboratories_by_name_and_state(): void
+    {
+        $estadoA = Estado::query()->firstOrCreate(['iso' => 'VE-AAA'], ['estado' => 'Estado Alfa']);
+        $estadoB = Estado::query()->firstOrCreate(['iso' => 'VE-BBB'], ['estado' => 'Estado Beta']);
+
+        $alfa = Laboratorio::factory()->create(['nombre' => 'Laboratorio Alfa', 'estado_id' => $estadoA->id]);
+        $beta = Laboratorio::factory()->create(['nombre' => 'Laboratorio Beta', 'estado_id' => $estadoB->id]);
+
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $alfa->id]);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $beta->id]);
+
+        Livewire::test(ListaLaboratorios::class)
+            ->set('buscar', 'Alfa')
+            ->assertSee('Laboratorio Alfa')
+            ->assertDontSee('Laboratorio Beta')
+            ->set('buscar', '')
+            ->set('estadoId', (string) $estadoB->id)
+            ->assertSee('Laboratorio Beta')
+            ->assertDontSee('Laboratorio Alfa')
+            ->call('limpiarFiltros')
+            ->assertSee('Laboratorio Alfa')
+            ->assertSee('Laboratorio Beta');
+    }
+
+    public function test_catalog_orders_laboratories_by_lowest_price(): void
+    {
+        $barato = Laboratorio::factory()->create(['nombre' => 'Laboratorio Barato']);
+        $caro = Laboratorio::factory()->create(['nombre' => 'Laboratorio Caro']);
+
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $barato->id, 'precio_usd' => 5]);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $caro->id, 'precio_usd' => 500]);
+
+        Livewire::test(ListaLaboratorios::class)
+            ->set('orden', 'precio')
+            ->assertSeeInOrder(['Laboratorio Barato', 'Laboratorio Caro']);
+    }
+
+    public function test_catalog_shows_the_lowest_price_of_each_laboratory(): void
+    {
+        $laboratorio = Laboratorio::factory()->create(['nombre' => 'Laboratorio Precios']);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id, 'precio_usd' => 120]);
+        LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id, 'precio_usd' => 35]);
+
+        Livewire::test(ListaLaboratorios::class)
+            ->assertSee('$35.00');
+    }
+
+    public function test_catalog_cart_can_decrease_and_clear_items(): void
+    {
+        $laboratorio = Laboratorio::factory()->create();
+        $prueba = LaboratorioPrueba::factory()->create(['laboratorio_id' => $laboratorio->id]);
+
+        Livewire::test(PerfilLaboratorio::class, ['laboratorio' => $laboratorio])
+            ->call('agregarPrueba', $prueba->id)
+            ->call('agregarPrueba', $prueba->id)
+            ->call('quitarPrueba', $prueba->id);
+
+        $this->assertSame(1, session('catalogo_carrito')['items'][$prueba->id]);
+
+        Livewire::test(PerfilLaboratorio::class, ['laboratorio' => $laboratorio])
+            ->call('quitarPrueba', $prueba->id);
+
+        $this->assertNull(session('catalogo_carrito'));
+    }
+
+    public function test_laboratory_profile_shows_cart_total(): void
+    {
+        $laboratorio = Laboratorio::factory()->create();
+        $prueba = LaboratorioPrueba::factory()->create([
+            'laboratorio_id' => $laboratorio->id,
+            'precio_usd' => 12,
+        ]);
+
+        $this->withSession(['catalogo_carrito' => [
+            'laboratorio_id' => $laboratorio->id,
+            'items' => [$prueba->id => 2],
+        ]]);
+
+        Livewire::test(PerfilLaboratorio::class, ['laboratorio' => $laboratorio])
+            ->assertSee('$24.00')
+            ->assertSee('Continuar con la reserva');
     }
 
     private function crearRol(string $nombre): void

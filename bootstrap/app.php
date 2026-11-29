@@ -12,7 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // El acceso a la gestión de tokens de API está limitado al rol Administrador.
+        $middleware->web(append: [
+            \App\Http\Middleware\EnsureApiTokensAccess::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

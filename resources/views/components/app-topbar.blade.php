@@ -2,11 +2,14 @@
     $user = auth()->user();
 
     $roleName = null;
+    $isAdmin = false;
 
     try {
         $roleName = $user?->getRoleNames()->first();
+        $isAdmin = (bool) $user?->hasRole('Administrador');
     } catch (\Throwable $e) {
         $roleName = null;
+        $isAdmin = false;
     }
 @endphp
 
@@ -67,7 +70,7 @@
                         Mi perfil
                     </x-dropdown-link>
 
-                    @if (\Laravel\Jetstream\Jetstream::hasApiFeatures())
+                    @if ($isAdmin && \Laravel\Jetstream\Jetstream::hasApiFeatures())
                         <x-dropdown-link href="{{ route('api-tokens.index') }}">
                             Tokens de API
                         </x-dropdown-link>

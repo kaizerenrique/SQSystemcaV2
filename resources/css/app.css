@@ -6,6 +6,12 @@
     display: none;
 }
 
+@layer base {
+    :where(a, button, [role='button'], summary):focus-visible {
+        @apply outline-none ring-2 ring-brand-600 ring-offset-2;
+    }
+}
+
 
 .floating {
     animation: floating 3s ease-in-out infinite;
@@ -56,7 +62,7 @@
 
 .feature-card:hover .icon-container {
     transform: scale(1.1);
-    background-color: #3B82F6;
+    background-color: #0284C7;
 }
 
 .feature-card:hover .icon-container i {
@@ -74,13 +80,9 @@
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
 }
 
-.icon-container {
-    transition: all 0.3s ease;
-}
-
 .solution-card:hover .icon-container {
     transform: scale(1.1);
-    background-color: #3B82F6;
+    background-color: #0284C7;
 }
 
 .solution-card:hover .icon-container i {
@@ -109,7 +111,7 @@
 
 .social-icon:hover {
     transform: translateY(-3px);
-    color: #3B82F6;
+    color: #0284C7;
 }
 
 .contact-card {
@@ -126,15 +128,23 @@
 }
 
 .footer-link:hover {
-    color: #3B82F6;
+    color: #0284C7;
     transform: translateX(5px);
 }
 
-.social-icon {
-    transition: all 0.3s ease;
-}
+@media (prefers-reduced-motion: reduce) {
+    .floating,
+    .animate-fade-in,
+    .animate-pulse {
+        animation: none !important;
+    }
 
-.social-icon:hover {
-    transform: translateY(-5px);
-    color: #3B82F6;
+    .feature-card,
+    .solution-card,
+    .benefit-item,
+    .contact-card,
+    .social-icon,
+    .footer-link {
+        transition: none !important;
+    }
 }

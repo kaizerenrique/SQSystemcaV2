@@ -5,17 +5,17 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="bg-white overflow-hidden shadow-xl sm:rounded-lg p-6">
                 @if (isset($error))
-                    <div class="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
+                    <div class="bg-danger-100 border border-danger-400 text-danger-700 px-4 py-3 rounded mb-4">
                         {{ $error }}
                     </div>
                     <div class="mt-4">
-                        <a href="{{ route('consulta.index') }}" class="text-blue-500 hover:underline">Volver a
+                        <a href="{{ route('consulta.index') }}" class="text-brand-600 hover:underline">Volver a
                             intentar</a>
                     </div>
                 @else
                     <h2 class="text-2xl font-bold mb-2">Documentos de {{ $persona->nombres }} {{ $persona->apellidos }}
                     </h2>
-                    <p class="text-gray-600 mb-4">Cédula: {{ $persona->cedula }}</p>
+                    <p class="text-slate-600 mb-4">Cédula: {{ $persona->cedula }}</p>
 
                     @if ($historiales->count() > 0)
                         <table class="min-w-full bg-white">
@@ -35,7 +35,7 @@
                                         </td>
                                         <td class="py-2 px-4 border-b">
                                             <a href="{{ route('consulta.descargar', $historial->url_code) }}"
-                                                class="text-green-600 hover:text-green-900">
+                                                class="text-success-600 hover:text-success-900">
                                                 Descargar
                                             </a>
                                         </td>
@@ -47,11 +47,11 @@
                             {{ $historiales->links() }}
                         </div>
                     @else
-                        <p class="text-gray-600">No hay documentos asociados a esta cédula.</p>
+                        <p class="text-slate-600">No hay documentos asociados a esta cédula.</p>
                     @endif
 
                     <div class="mt-6">
-                        <a href="{{ route('consulta.index') }}" class="text-blue-500 hover:underline">← Nueva
+                        <a href="{{ route('consulta.index') }}" class="text-brand-600 hover:underline">← Nueva
                             consulta</a>
                     </div>
                 @endif

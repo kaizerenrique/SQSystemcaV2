@@ -17,21 +17,21 @@
             padding: 20px;
         }
         .header {
-            background-color: #1E40AF;
+            background-color: #0284C7;
             color: white;
             padding: 20px;
             text-align: center;
             border-radius: 5px 5px 0 0;
         }
         .content {
-            background-color: #f9f9f9;
+            background-color: #F8FAFC;
             padding: 20px;
             border-radius: 0 0 5px 5px;
-            border: 1px solid #e1e1e1;
+            border: 1px solid #E2E8F0;
         }
         .info-box {
-            background-color: #e8f4fd;
-            border-left: 4px solid #1E40AF;
+            background-color: #F0F9FF;
+            border-left: 4px solid #0284C7;
             padding: 15px;
             margin: 15px 0;
         }
@@ -40,7 +40,7 @@
             margin-top: 20px;
             font-size: 12px;
             color: #666;
-            border-top: 1px solid #e1e1e1;
+            border-top: 1px solid #E2E8F0;
             padding-top: 20px;
         }
     </style>

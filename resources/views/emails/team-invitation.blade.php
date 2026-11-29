@@ -15,14 +15,14 @@
             padding: 20px;
         }
         .header {
-            background-color: #1E40AF;
+            background-color: #0284C7;
             color: white;
             padding: 20px;
             text-align: center;
             border-radius: 5px 5px 0 0;
         }
         .content {
-            background-color: #f9f9f9;
+            background-color: #F8FAFC;
             padding: 20px;
             border-radius: 0 0 5px 5px;
         }
@@ -35,8 +35,8 @@
             word-break: break-all;
         }
         .info-box {
-            background-color: #e8f4fd;
-            border-left: 4px solid #1E40AF;
+            background-color: #F0F9FF;
+            border-left: 4px solid #0284C7;
             padding: 15px;
             margin: 15px 0;
         }

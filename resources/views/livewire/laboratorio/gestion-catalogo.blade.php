@@ -1,6 +1,6 @@
 <div class="space-y-6">
     @if (session()->has('message'))
-        <div class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">{{ session('message') }}</div>
+        <div class="rounded-lg bg-success-50 p-4 text-sm text-success-800">{{ session('message') }}</div>
     @endif
 
     <section class="rounded-xl bg-white p-6 shadow-sm">
@@ -15,7 +15,7 @@
                             <option value="{{ $estado->id }}">{{ $estado->estado }}</option>
                         @endforeach
                     </select>
-                    @error('estadoId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('estadoId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="municipioId" class="block text-sm font-medium">Municipio</label>
@@ -26,7 +26,7 @@
                             <option value="{{ $municipio->id }}">{{ $municipio->municipio }}</option>
                         @endforeach
                     </select>
-                    @error('municipioId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('municipioId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="parroquiaId" class="block text-sm font-medium">Parroquia</label>
@@ -37,7 +37,7 @@
                             <option value="{{ $parroquia->id }}">{{ $parroquia->parroquia }}</option>
                         @endforeach
                     </select>
-                    @error('parroquiaId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('parroquiaId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="ciudadId" class="block text-sm font-medium">Ciudad (opcional)</label>
@@ -48,32 +48,32 @@
                             <option value="{{ $ciudad->id }}">{{ $ciudad->ciudad }}</option>
                         @endforeach
                     </select>
-                    @error('ciudadId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('ciudadId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                     <p class="mt-1 text-xs text-slate-500">El catálogo disponible asocia ciudades solo con el estado.</p>
                 </div>
             </div>
             <div>
                 <label for="direccion" class="block text-sm font-medium">Dirección detallada (calle, referencia y otros datos)</label>
                 <textarea id="direccion" wire:model="direccion" rows="2" class="mt-1 w-full rounded-md border-slate-300"></textarea>
-                @error('direccion') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('direccion') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
             <div class="grid gap-3 sm:grid-cols-3">
                 <div>
                     <label for="latitud" class="block text-sm font-medium">Latitud (opcional)</label>
                     <input id="latitud" type="number" step="0.0000001" min="-90" max="90" wire:model="latitud"
                         class="mt-1 w-full rounded-md border-slate-300">
-                    @error('latitud') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('latitud') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="longitud" class="block text-sm font-medium">Longitud (opcional)</label>
                     <input id="longitud" type="number" step="0.0000001" min="-180" max="180" wire:model="longitud"
                         class="mt-1 w-full rounded-md border-slate-300">
-                    @error('longitud') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('longitud') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label for="googlePlaceId" class="block text-sm font-medium">Google Place ID (opcional)</label>
                     <input id="googlePlaceId" wire:model="googlePlaceId" class="mt-1 w-full rounded-md border-slate-300">
-                    @error('googlePlaceId') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('googlePlaceId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -85,7 +85,7 @@
                     <div class="rounded-lg border border-slate-200 p-3">
                         <label class="mb-2 flex items-center gap-2 font-medium">
                             <input type="checkbox" wire:model.change="horarios.{{ $grupo }}.activo"
-                                class="rounded border-slate-300 text-indigo-600">
+                                class="rounded border-slate-300 text-brand-600">
                             {{ $etiqueta }}
                         </label>
                         <div class="grid grid-cols-2 gap-2">
@@ -96,13 +96,13 @@
                                 @disabled(! ($horarios[$grupo]['activo'] ?? false))
                                 class="w-full rounded-md border-slate-300 text-sm disabled:bg-slate-100">
                         </div>
-                        @error('horarios.'.$grupo.'.hasta') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
+                        @error('horarios.'.$grupo.'.hasta') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                     </div>
                 @endforeach
             </div>
-            @error('horarios') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+            @error('horarios') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
             <button wire:loading.attr="disabled"
-                class="rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white disabled:opacity-50">
+                class="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white disabled:opacity-50">
                 Guardar ubicación y horario
             </button>
         </form>
@@ -116,15 +116,15 @@
                 <label for="fechaNoLaborable" class="block text-sm font-medium">Fecha</label>
                 <input id="fechaNoLaborable" type="date" min="{{ today()->toDateString() }}"
                     wire:model="fechaNoLaborable" class="mt-1 w-full rounded-md border-slate-300">
-                @error('fechaNoLaborable') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('fechaNoLaborable') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="motivoNoLaborable" class="block text-sm font-medium">Motivo (opcional)</label>
                 <input id="motivoNoLaborable" wire:model="motivoNoLaborable"
                     class="mt-1 w-full rounded-md border-slate-300">
-                @error('motivoNoLaborable') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('motivoNoLaborable') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
-            <button class="rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white">Agregar fecha</button>
+            <button class="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white">Agregar fecha</button>
         </form>
         <ul class="mt-5 divide-y divide-slate-100">
             @forelse ($diasNoLaborables as $diaNoLaborable)
@@ -136,7 +136,7 @@
                         @endif
                     </span>
                     <button type="button" wire:click="eliminarDiaNoLaborable({{ $diaNoLaborable->id }})"
-                        class="text-sm text-red-700 underline">Eliminar</button>
+                        class="text-sm text-danger-700 underline">Eliminar</button>
                 </li>
             @empty
                 <li class="py-3 text-sm text-slate-500">No hay fechas no laborables registradas.</li>
@@ -156,7 +156,7 @@
                     <option value="transferencia">Transferencia bancaria</option>
                     <option value="pago_movil">Pago móvil</option>
                 </select>
-                @error('tipoMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('tipoMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="codigoBancoMetodoPago" class="block text-sm font-medium">Banco</label>
@@ -167,13 +167,13 @@
                         <option value="{{ $banco->codigo }}">{{ $banco->codigo }} · {{ $banco->nombre }}</option>
                     @endforeach
                 </select>
-                @error('codigoBancoMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('codigoBancoMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
             <div>
                 <label for="titularMetodoPago" class="block text-sm font-medium">Titular</label>
                 <input id="titularMetodoPago" wire:model="titularMetodoPago"
                     class="mt-1 w-full rounded-md border-slate-300">
-                @error('titularMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                @error('titularMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
             </div>
             <div class="grid grid-cols-3 gap-2">
                 <div>
@@ -187,7 +187,7 @@
                     <label for="identificacionMetodoPago" class="block text-sm font-medium">Cédula/RIF</label>
                     <input id="identificacionMetodoPago" wire:model="identificacionMetodoPago"
                         class="mt-1 w-full rounded-md border-slate-300">
-                    @error('identificacionMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('identificacionMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
             </div>
             @if ($tipoMetodoPago === \App\Models\MetodoPagoLaboratorio::METODO_TRANSFERENCIA)
@@ -195,18 +195,18 @@
                     <label for="numeroCuentaMetodoPago" class="block text-sm font-medium">Número de cuenta</label>
                     <input id="numeroCuentaMetodoPago" wire:model="numeroCuentaMetodoPago" inputmode="numeric"
                         class="mt-1 w-full rounded-md border-slate-300">
-                    @error('numeroCuentaMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('numeroCuentaMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
             @else
                 <div>
                     <label for="telefonoMetodoPago" class="block text-sm font-medium">Teléfono de pago móvil</label>
                     <input id="telefonoMetodoPago" wire:model="telefonoMetodoPago" inputmode="tel"
                         class="mt-1 w-full rounded-md border-slate-300">
-                    @error('telefonoMetodoPago') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                    @error('telefonoMetodoPago') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
             @endif
             <div class="flex flex-wrap gap-3 sm:col-span-2">
-                <button class="rounded-lg bg-indigo-700 px-4 py-2 font-semibold text-white">
+                <button class="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white">
                     {{ $metodoPagoEditandoId ? 'Actualizar destino' : 'Agregar destino' }}
                 </button>
                 @if ($metodoPagoEditandoId)
@@ -228,15 +228,15 @@
                                     ? 'Transferencia bancaria'
                                     : 'Pago móvil' }}
                             </p>
-                            <p class="{{ $metodo->activo ? 'text-emerald-700' : 'text-slate-500' }}">
+                            <p class="{{ $metodo->activo ? 'text-success-700' : 'text-slate-500' }}">
                                 {{ $metodo->activo ? 'Activo' : 'Inactivo' }}
                             </p>
                         </div>
                         <div class="flex gap-3">
                             <button type="button" wire:click="editarMetodoPago({{ $metodo->id }})"
-                                class="text-indigo-700 underline">Editar</button>
+                                class="text-brand-600 underline">Editar</button>
                             <button type="button" wire:click="alternarMetodoPago({{ $metodo->id }})"
-                                class="text-indigo-700 underline">
+                                class="text-brand-600 underline">
                                 {{ $metodo->activo ? 'Desactivar' : 'Activar' }}
                             </button>
                         </div>

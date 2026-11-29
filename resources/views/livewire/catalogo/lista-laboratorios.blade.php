@@ -10,7 +10,7 @@
                 <p class="mt-2 text-sm text-slate-600">{{ $laboratorio->direccion ?: 'Dirección no publicada' }}</p>
                 <p class="mt-3 text-sm text-slate-500">{{ $laboratorio->pruebas_activas_count }} pruebas disponibles</p>
                 <a href="{{ route('catalogo.laboratorio', $laboratorio) }}"
-                    class="mt-5 inline-flex rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
+                    class="mt-5 inline-flex rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
                     Ver catálogo
                 </a>
             </article>

@@ -1,7 +1,5 @@
-@livewire('componentespage.header')
-
-<x-guest-layout>
-    <div class="py-12 mt-6">
+<x-public-layout title="Resultados de la consulta">
+    <div class="pb-12 pt-24">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
             <div class="bg-white overflow-hidden shadow-xl sm:rounded-lg p-6">
                 @if (isset($error))
@@ -58,4 +56,4 @@
             </div>
         </div>
     </div>
-</x-guest-layout>
+</x-public-layout>

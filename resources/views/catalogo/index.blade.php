@@ -1,5 +1,5 @@
-<x-guest-layout>
-    <div class="min-h-screen bg-slate-50 px-4 py-10 sm:px-6 lg:px-8">
+<x-public-layout title="Catálogo">
+    <div class="min-h-screen bg-slate-50 px-4 pb-10 pt-24 sm:px-6 lg:px-8">
         <div class="mx-auto max-w-7xl">
             <div class="mb-8">
                 <a href="{{ url('/') }}" class="inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:text-brand-800">
@@ -12,4 +12,4 @@
             <livewire:catalogo.lista-laboratorios />
         </div>
     </div>
-</x-guest-layout>
+</x-public-layout>

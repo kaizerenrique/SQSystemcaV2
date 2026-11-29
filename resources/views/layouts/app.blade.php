@@ -8,7 +8,7 @@
         <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
         <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
 
-        <title>{{ config('app.name', 'Qslab Sistemas') }}</title>
+        <title>{{ $attributes->get('title') ? $attributes->get('title').' · '.config('app.name', 'Qslab Sistemas') : config('app.name', 'Qslab Sistemas') }}</title>
 
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -17,28 +17,35 @@
         <!-- Scripts -->
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-        <!-- Styles -->
         @livewireStyles
+        @stack('head')
     </head>
     <body class="font-sans antialiased">
         <x-banner />
 
-        <div class="min-h-screen bg-slate-50">
-            @livewire('navigation-menu')
+        <div class="min-h-screen bg-slate-50"
+            x-data="{ sidebarOpen: false }"
+            x-on:keydown.escape.window="sidebarOpen = false">
 
-            <!-- Page Heading -->
-            @if (isset($header))
-                <header class="bg-white border-b border-slate-200">
-                    <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
-                        {{ $header }}
-                    </div>
-                </header>
-            @endif
+            <x-app-sidebar />
 
-            <!-- Page Content -->
-            <main>
-                {{ $slot }}
-            </main>
+            <div class="flex min-h-screen flex-col lg:pl-64">
+                <x-app-topbar />
+
+                <!-- Page Heading -->
+                @if (isset($header))
+                    <header class="border-b border-slate-200 bg-white">
+                        <div class="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+                            {{ $header }}
+                        </div>
+                    </header>
+                @endif
+
+                <!-- Page Content -->
+                <main class="flex-1">
+                    {{ $slot }}
+                </main>
+            </div>
         </div>
 
         @stack('modals')

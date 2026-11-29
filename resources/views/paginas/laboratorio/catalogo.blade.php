@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Publicar una prueba">
     <x-slot name="header">
         <h2 class="text-xl font-semibold leading-tight text-slate-800">Publicar una prueba</h2>
     </x-slot>

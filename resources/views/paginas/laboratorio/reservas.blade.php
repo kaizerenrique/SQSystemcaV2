@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Reservas recibidas">
     <x-slot name="header">
         <h2 class="text-xl font-semibold leading-tight text-slate-800">Reservas recibidas</h2>
     </x-slot>

@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Configuración de catálogo">
     <x-slot name="header">
         <h2 class="text-xl font-semibold leading-tight text-slate-800">Configuración de catálogo</h2>
     </x-slot>

@@ -1,9 +1,9 @@
-<div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-slate-100">
-    <div>
-        {{ $logo }}
-    </div>
+<div {{ $attributes->merge(['class' => 'w-full rounded-xl border border-slate-200 bg-white p-6 shadow-card sm:p-8']) }}>
+    @isset($logo)
+        <div class="mb-6 flex justify-center lg:hidden">
+            {{ $logo }}
+        </div>
+    @endisset
 
-    <div class="w-full sm:max-w-md mt-6 px-6 py-6 bg-white border border-slate-200 shadow-card overflow-hidden sm:rounded-xl">
-        {{ $slot }}
-    </div>
+    {{ $slot }}
 </div>

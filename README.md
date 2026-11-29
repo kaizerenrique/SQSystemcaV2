@@ -22,7 +22,7 @@ enlace QR.
 
 ## Retención de reportes
 
-Los historiales con más de tres meses de antigüedad y sus archivos PDF se
+Los historiales que superan la antigüedad configurada y sus archivos PDF se
 eliminan diariamente a las 02:00 (zona horaria configurada en Laravel). La
 limpieza conserva las personas, laboratorios y sus vínculos. Para previsualizar
 cuántos historiales cumplen el criterio sin eliminar datos, ejecuta:
@@ -35,6 +35,45 @@ La tarea programada requiere que el servidor ejecute `php artisan schedule:run`
 cada minuto. No se puede eliminar una persona o laboratorio mientras existan
 reportes asociados; esa restricción evita perder historiales antes de que venza
 su periodo de retención.
+
+### Configuración de la retención
+
+| Variable | Valor por defecto | Descripción |
+|---|---|---|
+| `REPORTES_RETENCION_ACTIVA` | `true` | Permite desactivar la limpieza sin tocar el planificador |
+| `REPORTES_RETENCION_MESES` | `3` | Antigüedad mínima antes de eliminar un reporte |
+| `REPORTES_RETENCION_DESDE` | *(vacío)* | Fecha `Y-m-d`. Ningún reporte creado antes de esa fecha se elimina, aunque supere la antigüedad |
+
+`REPORTES_RETENCION_DESDE` permite desplegar el sistema sobre una instalación
+con historial previo sin borrarlo en la primera ejecución. Fija el valor a la
+fecha del despliegue para conservar todo lo anterior.
+
+## Ubicación de los documentos
+
+Los documentos cargados por la aplicación de escritorio se guardan en el disco
+privado (`storage/app/private`) y se descargan a través de
+`/documentos/{url_code}`. Las instalaciones antiguas los guardaban en
+`storage/app/public`; el controlador de descarga busca en ambos discos, de modo
+que los archivos heredados siguen siendo accesibles.
+
+`url_documento` debe apuntar siempre al enlace estable `/documentos/{url_code}`.
+Para normalizar registros antiguos que apuntan a `/storage/...` —o a rutas ya
+inexistentes— ejecuta:
+
+```sh
+# 1. Ver el alcance sin escribir nada
+php artisan app:normalizar-url-documentos --dry-run
+
+# 2. Normalizar generando un CSV con los valores anteriores
+php artisan app:normalizar-url-documentos
+
+# 3. Revertir si fuera necesario
+php artisan app:normalizar-url-documentos --restore=storage/app/normalizacion-urls-AAAAmmdd-HHMMSS.csv
+```
+
+El comando solo modifica la base de datos: **no mueve, copia ni borra
+archivos**. Es idempotente, así que puede ejecutarse varias veces sin efectos
+adicionales.
 
 ## Estadísticas administrativas
 

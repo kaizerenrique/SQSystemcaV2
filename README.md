@@ -75,6 +75,36 @@ El comando solo modifica la base de datos: **no mueve, copia ni borra
 archivos**. Es idempotente, así que puede ejecutarse varias veces sin efectos
 adicionales.
 
+## Datos geográficos y bancos
+
+Las tablas `estados`, `municipios`, `parroquias`, `ciudades` y `bancos` las crean
+las migraciones, pero **quedan vacías**. Los datos se cargan con el seeder
+`GeograficoyBanco`, que los importa desde `database/data/*.json` mediante
+`upsert`: se puede ejecutar tantas veces como haga falta sin duplicar filas.
+
+```sh
+php artisan db:seed --class=GeograficoyBanco --force
+```
+
+Sin estos datos la configuración de catálogo de un laboratorio no se puede
+guardar, porque valida `exists:estados,id` y `exists:bancos,codigo`.
+
+Verificación:
+
+```sh
+php artisan tinker --execute="
+foreach (['estados','municipios','parroquias','ciudades','bancos'] as \$t) {
+    echo \$t.': '.\Illuminate\Support\Facades\DB::table(\$t)->count().PHP_EOL;
+}"
+```
+
+Conteos esperados: estados 25, municipios 335, parroquias 1138, ciudades 498,
+bancos 30.
+
+> No ejecutes `php artisan db:seed` sin `--class`: el `DatabaseSeeder` también
+> invoca `Rolespermisosadmin`, que exige `INITIAL_ADMIN_EMAIL` y un
+> `INITIAL_ADMIN_PASSWORD` de al menos 16 caracteres.
+
 ## Estadísticas administrativas
 
 La sección `/estadisticas` está disponible únicamente para el rol

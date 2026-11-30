@@ -10,6 +10,7 @@ use App\Models\Reserva;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Event;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -141,6 +142,53 @@ class AdminStatisticsTest extends TestCase
             ->assertOk()
             ->assertSee('No hay laboratorios registrados')
             ->assertSee('Sin entregas registradas');
+    }
+
+    public function test_rendimiento_por_laboratorio_paginates_large_sets(): void
+    {
+        $admin = $this->administrador();
+        Laboratorio::factory()->count(12)->create();
+
+        Livewire::actingAs($admin)->test(EstadisticasWeb::class)
+            ->assertViewHas('laboratoriosPaginados', fn (LengthAwarePaginator $paginados): bool => $paginados->total() === 12
+                && $paginados->perPage() === 10
+                && $paginados->count() === 10)
+            ->call('gotoPage', 2, 'labPage')
+            ->assertViewHas('laboratoriosPaginados', fn (LengthAwarePaginator $paginados): bool => $paginados->currentPage() === 2
+                && $paginados->count() === 2);
+    }
+
+    public function test_rendimiento_por_laboratorio_se_muestra_debajo_de_los_totales(): void
+    {
+        $admin = $this->administrador();
+
+        $html = Livewire::actingAs($admin)->test(EstadisticasWeb::class)->html();
+
+        $this->assertLessThan(
+            strpos($html, 'Rendimiento por laboratorio'),
+            strpos($html, 'Totales de la plataforma')
+        );
+    }
+
+    public function test_laboratorio_muestra_la_ultima_actividad_api_del_token(): void
+    {
+        $admin = $this->administrador();
+        $usuario = User::factory()->create();
+        $laboratorio = $usuario->laboratorio()->create([
+            'rif' => 'J-12345678-9',
+            'nombre' => 'Lab con token',
+        ]);
+
+        $token = $usuario->createToken('lab');
+        $token->accessToken->forceFill(['last_used_at' => now()->subHours(3)])->save();
+
+        Livewire::actingAs($admin)->test(EstadisticasWeb::class)
+            ->assertViewHas('laboratoriosPaginados', function (LengthAwarePaginator $paginados) use ($laboratorio): bool {
+                $fila = collect($paginados->items())->firstWhere('id', $laboratorio->id);
+
+                return $fila !== null && $fila['ultima_actividad_api'] !== null;
+            })
+            ->assertSee('Actividad API');
     }
 
     private function administrador(): User

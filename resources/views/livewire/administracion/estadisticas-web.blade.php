@@ -143,87 +143,6 @@
         </ul>
     </section>
 
-    {{-- Detalle por laboratorio --}}
-    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-            <div>
-                <h3 class="text-base font-semibold text-slate-900">Rendimiento por laboratorio</h3>
-                <p class="mt-0.5 text-sm text-slate-500">Ordenados por atención requerida.</p>
-            </div>
-            <p class="text-xs text-slate-500">Últimos {{ $periodo }} días</p>
-        </div>
-
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead class="bg-slate-50">
-                    <tr>
-                        <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Laboratorio</th>
-                        <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Estado</th>
-                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Pruebas</th>
-                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Reservas</th>
-                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Completadas</th>
-                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 md:table-cell">Pendientes</th>
-                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 lg:table-cell">Entrega media</th>
-                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 lg:table-cell">Última reserva</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($laboratorios as $laboratorio)
-                        @php($meta = $estadosLaboratorio[$laboratorio['estado']])
-                        <tr class="hover:bg-slate-50">
-                            <td class="px-5 py-3">
-                                <p class="font-medium text-slate-900">{{ $laboratorio['nombre'] }}</p>
-                                @if ($laboratorio['abiertas'] > 0)
-                                    <p class="text-xs text-slate-500">{{ $laboratorio['abiertas'] }} reserva(s) abierta(s)</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3">
-                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $meta['class'] }}">
-                                    {{ $meta['label'] }}
-                                </span>
-                            </td>
-                            <td class="px-5 py-3 text-right text-slate-700">{{ $laboratorio['pruebas_publicadas'] }}</td>
-                            <td class="px-5 py-3 text-right text-slate-700">{{ $laboratorio['reservas_periodo'] }}</td>
-                            <td class="px-5 py-3 text-right">
-                                <span @class([
-                                    'font-semibold',
-                                    'text-success-700' => $laboratorio['completadas_periodo'] > 0,
-                                    'text-slate-400' => $laboratorio['completadas_periodo'] === 0,
-                                ])>{{ $laboratorio['completadas_periodo'] }}</span>
-                            </td>
-                            <td class="hidden px-5 py-3 text-right md:table-cell">
-                                @if ($laboratorio['pendientes_resultado'] > 0 || $laboratorio['por_notificar'] > 0)
-                                    <span class="text-warning-700">{{ $laboratorio['pendientes_resultado'] }}</span>
-                                    <span class="text-slate-300">/</span>
-                                    <span class="text-info-700">{{ $laboratorio['por_notificar'] }}</span>
-                                @else
-                                    <span class="text-slate-400">—</span>
-                                @endif
-                            </td>
-                            <td class="hidden px-5 py-3 text-right text-slate-700 lg:table-cell">
-                                {{ $laboratorio['horas_promedio'] === null ? '—' : $laboratorio['horas_promedio'].' h' }}
-                            </td>
-                            <td class="hidden px-5 py-3 text-right text-slate-500 lg:table-cell">
-                                {{ $laboratorio['ultima_reserva_en'] ? \Illuminate\Support\Carbon::parse($laboratorio['ultima_reserva_en'])->format('d/m/Y') : '—' }}
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="8" class="px-5 py-8 text-center text-sm text-slate-500">
-                                No hay laboratorios registrados.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-
-        <p class="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs text-slate-500">
-            Pendientes: <span class="text-warning-700">en espera de resultado</span> /
-            <span class="text-info-700">por notificar al paciente</span>.
-        </p>
-    </section>
-
     {{-- Actividad de la plataforma --}}
     <div class="grid gap-6 lg:grid-cols-5">
         <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-card lg:col-span-3">
@@ -296,5 +215,130 @@
             <x-ui.stat label="Inicios de sesión hoy" :value="number_format($iniciosSesionHoy)" variant="neutral" />
             <x-ui.stat label="Solicitudes API hoy" :value="number_format($solicitudesApiHoy)" variant="neutral" />
         </div>
+    </section>
+
+    {{-- Detalle por laboratorio --}}
+    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-card">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+            <div>
+                <h3 class="text-base font-semibold text-slate-900">Rendimiento por laboratorio</h3>
+                <p class="mt-0.5 text-sm text-slate-500">Ordenados por atención requerida.</p>
+            </div>
+            <p class="text-xs text-slate-500">Últimos {{ $periodo }} días</p>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Laboratorio</th>
+                        <th scope="col" class="px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Estado</th>
+                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Pruebas</th>
+                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Reservas</th>
+                        <th scope="col" class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Completadas</th>
+                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 md:table-cell">Pendientes</th>
+                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 lg:table-cell">Entrega media</th>
+                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 lg:table-cell">Última reserva</th>
+                        <th scope="col" class="hidden px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 xl:table-cell">Actividad API</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($laboratoriosPaginados as $laboratorio)
+                        @php($meta = $estadosLaboratorio[$laboratorio['estado']])
+                        <tr wire:key="lab-{{ $laboratorio['id'] }}" class="hover:bg-slate-50">
+                            <td class="px-5 py-3">
+                                <p class="font-medium text-slate-900">{{ $laboratorio['nombre'] }}</p>
+                                @if ($laboratorio['abiertas'] > 0)
+                                    <p class="text-xs text-slate-500">{{ $laboratorio['abiertas'] }} reserva(s) abierta(s)</p>
+                                @endif
+                                <p class="mt-1 text-xs text-slate-500 xl:hidden">
+                                    API: {{ $laboratorio['ultima_actividad_api']
+                                        ? \Illuminate\Support\Carbon::parse($laboratorio['ultima_actividad_api'])->locale('es')->diffForHumans()
+                                        : 'sin registro' }}
+                                </p>
+                            </td>
+                            <td class="px-5 py-3">
+                                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $meta['class'] }}">
+                                    {{ $meta['label'] }}
+                                </span>
+                            </td>
+                            <td class="px-5 py-3 text-right text-slate-700">{{ $laboratorio['pruebas_publicadas'] }}</td>
+                            <td class="px-5 py-3 text-right text-slate-700">{{ $laboratorio['reservas_periodo'] }}</td>
+                            <td class="px-5 py-3 text-right">
+                                <span @class([
+                                    'font-semibold',
+                                    'text-success-700' => $laboratorio['completadas_periodo'] > 0,
+                                    'text-slate-400' => $laboratorio['completadas_periodo'] === 0,
+                                ])>{{ $laboratorio['completadas_periodo'] }}</span>
+                            </td>
+                            <td class="hidden px-5 py-3 text-right md:table-cell">
+                                @if ($laboratorio['pendientes_resultado'] > 0 || $laboratorio['por_notificar'] > 0)
+                                    <span class="text-warning-700">{{ $laboratorio['pendientes_resultado'] }}</span>
+                                    <span class="text-slate-300">/</span>
+                                    <span class="text-info-700">{{ $laboratorio['por_notificar'] }}</span>
+                                @else
+                                    <span class="text-slate-400">—</span>
+                                @endif
+                            </td>
+                            <td class="hidden px-5 py-3 text-right text-slate-700 lg:table-cell">
+                                {{ $laboratorio['horas_promedio'] === null ? '—' : $laboratorio['horas_promedio'].' h' }}
+                            </td>
+                            <td class="hidden px-5 py-3 text-right text-slate-500 lg:table-cell">
+                                {{ $laboratorio['ultima_reserva_en'] ? \Illuminate\Support\Carbon::parse($laboratorio['ultima_reserva_en'])->format('d/m/Y') : '—' }}
+                            </td>
+                            <td class="hidden px-5 py-3 text-right xl:table-cell">
+                                @if ($laboratorio['ultima_actividad_api'])
+                                    @php($ultimaApi = \Illuminate\Support\Carbon::parse($laboratorio['ultima_actividad_api']))
+                                    <span class="text-slate-700" title="{{ $ultimaApi->format('d/m/Y H:i') }}">
+                                        {{ $ultimaApi->locale('es')->diffForHumans() }}
+                                    </span>
+                                    <p class="text-xs text-slate-400">{{ $ultimaApi->format('d/m/Y H:i') }}</p>
+                                @else
+                                    <span class="text-slate-400">Sin registro</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="9" class="px-5 py-8 text-center text-sm text-slate-500">
+                                No hay laboratorios registrados.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        <div class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p class="text-xs text-slate-500">
+                @if ($laboratoriosPaginados->isNotEmpty())
+                    Mostrando {{ $laboratoriosPaginados->firstItem() }}–{{ $laboratoriosPaginados->lastItem() }}
+                    de {{ $laboratoriosPaginados->total() }} laboratorios
+                @else
+                    Sin laboratorios
+                @endif
+            </p>
+
+            <div class="flex items-center gap-2">
+                <label for="porPagina" class="text-xs text-slate-500">Filas por página</label>
+                <select id="porPagina" wire:model.live="porPagina"
+                    class="rounded-md border-slate-300 bg-white py-1 pl-2 pr-7 text-xs text-slate-700 focus:border-brand-500 focus:ring-brand-500">
+                    @foreach ([10, 25, 50] as $opcion)
+                        <option value="{{ $opcion }}">{{ $opcion }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
+        @if ($laboratoriosPaginados->hasPages())
+            <div class="border-t border-slate-100 px-5 py-3">
+                {{ $laboratoriosPaginados->links() }}
+            </div>
+        @endif
+
+        <p class="border-t border-slate-100 bg-slate-50/60 px-5 py-3 text-xs text-slate-500">
+            Pendientes: <span class="text-warning-700">en espera de resultado</span> /
+            <span class="text-info-700">por notificar al paciente</span>.
+        </p>
     </section>
 </div>

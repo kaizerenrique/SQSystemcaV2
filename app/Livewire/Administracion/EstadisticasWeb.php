@@ -7,23 +7,37 @@ use App\Models\Laboratorio;
 use App\Models\Persona;
 use App\Models\Reserva;
 use App\Models\User;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class EstadisticasWeb extends Component
 {
+    use WithPagination;
+
     public string $periodo = '30';
 
-    public function boot(): void
-    {
-        abort_unless(auth()->user()?->hasRole('Administrador'), 403);
-    }
+    public int $porPagina = 10;
 
     public function updatedPeriodo(): void
     {
         $this->periodo = in_array($this->periodo, ['7', '30', '90'], true) ? $this->periodo : '30';
+        $this->resetPage('labPage');
+    }
+
+    public function updatedPorPagina(): void
+    {
+        $this->porPagina = in_array($this->porPagina, [10, 25, 50], true) ? $this->porPagina : 10;
+        $this->resetPage('labPage');
+    }
+
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->hasRole('Administrador'), 403);
     }
 
     public function render(): View
@@ -69,8 +83,9 @@ class EstadisticasWeb extends Component
 
         $entregas = $this->entregasDelPeriodo($desde);
         $horasPorLaboratorio = $this->promedioHorasPorLaboratorio($entregas);
+        $actividadApi = $this->ultimaActividadApiPorLaboratorio();
 
-        $laboratorios = $this->metricasPorLaboratorio($desde, $horasPorLaboratorio);
+        $laboratorios = $this->metricasPorLaboratorio($desde, $horasPorLaboratorio, $actividadApi);
 
         $resumen = [
             'sin_configurar' => $laboratorios->where('estado', 'sin_configurar')->count(),
@@ -90,6 +105,21 @@ class EstadisticasWeb extends Component
             ->where('asistencia_confirmada_en', '<=', now()->subDays(7))
             ->count();
 
+        $porPagina = max(1, $this->porPagina);
+        $ultimaPagina = max(1, (int) ceil($laboratorios->count() / $porPagina));
+        $pagina = min(max(1, $this->getPage('labPage')), $ultimaPagina);
+
+        $laboratoriosPaginados = new LengthAwarePaginator(
+            $laboratorios->forPage($pagina, $porPagina)->values(),
+            $laboratorios->count(),
+            $porPagina,
+            $pagina,
+            [
+                'path' => Paginator::resolveCurrentPath(),
+                'pageName' => 'labPage',
+            ]
+        );
+
         return view('livewire.administracion.estadisticas-web', [
             'periodo' => $dias,
             'laboratoriosRegistrados' => Laboratorio::query()->count(),
@@ -108,6 +138,7 @@ class EstadisticasWeb extends Component
             'tiempoMedioHoras' => $entregas->isEmpty() ? null : (int) round($entregas->avg('horas')),
             'reservasAtascadas' => $atascadas,
             'porNotificarTotal' => $laboratorios->sum('por_notificar'),
+            'laboratoriosPaginados' => $laboratoriosPaginados,
         ]);
     }
 
@@ -147,7 +178,29 @@ class EstadisticasWeb extends Component
         return max(0, (int) round($cita->diffInHours($reserva->resultado_entregado_en)));
     }
 
-    private function metricasPorLaboratorio($desde, Collection $horasPorLaboratorio): Collection
+    /**
+     * Última llamada autenticada por API de cada laboratorio.
+     *
+     * Sanctum actualiza personal_access_tokens.last_used_at en cada petición,
+     * por lo que el máximo por usuario refleja la última actividad del laboratorio.
+     */
+    private function ultimaActividadApiPorLaboratorio(): Collection
+    {
+        $morphClass = (new User)->getMorphClass();
+
+        return DB::table('personal_access_tokens as pat')
+            ->join('users as u', function ($join) use ($morphClass): void {
+                $join->on('u.id', '=', 'pat.tokenable_id')
+                    ->where('pat.tokenable_type', $morphClass);
+            })
+            ->join('laboratorios as l', 'l.user_id', '=', 'u.id')
+            ->whereNotNull('pat.last_used_at')
+            ->selectRaw('l.id as laboratorio_id, MAX(pat.last_used_at) as ultima_actividad_api')
+            ->groupBy('l.id')
+            ->pluck('ultima_actividad_api', 'laboratorio_id');
+    }
+
+    private function metricasPorLaboratorio($desde, Collection $horasPorLaboratorio, Collection $actividadApi): Collection
     {
         return Laboratorio::query()
             ->withCount([
@@ -170,7 +223,7 @@ class EstadisticasWeb extends Component
             ->withMax('reservas as ultima_reserva_en', 'created_at')
             ->orderBy('nombre')
             ->get()
-            ->map(function (Laboratorio $laboratorio) use ($horasPorLaboratorio): array {
+            ->map(function (Laboratorio $laboratorio) use ($horasPorLaboratorio, $actividadApi): array {
                 $estado = match (true) {
                     $laboratorio->pruebas_publicadas === 0 => 'sin_configurar',
                     $laboratorio->completadas_periodo > 0 => 'operando',
@@ -189,6 +242,7 @@ class EstadisticasWeb extends Component
                     'abiertas' => $laboratorio->abiertas,
                     'horas_promedio' => $horasPorLaboratorio[$laboratorio->id] ?? null,
                     'ultima_reserva_en' => $laboratorio->ultima_reserva_en,
+                    'ultima_actividad_api' => $actividadApi[$laboratorio->id] ?? null,
                     'estado' => $estado,
                 ];
             })

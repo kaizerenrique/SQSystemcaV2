@@ -9,7 +9,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 use App\Models\Historial;
 use App\Models\Persona;
+use App\Models\Reserva;
+use App\Models\ReservaItem;
 use App\Models\User;
+use App\Services\Reservas\CumplimientoReserva;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -109,12 +112,20 @@ class ApiController extends Controller
      * @param Request $request
      * @return JsonResponse
      */
-    public function doc(Request $request): JsonResponse
+    public function doc(Request $request, ?string $reserva = null): JsonResponse
     {
         try {
+            $laboratorio = $request->user()->laboratorio;
+            if (! $laboratorio) {
+                return response()->json([
+                    'status' => 403,
+                    'message' => 'El usuario autenticado no tiene un laboratorio asociado',
+                ], 403);
+            }
+
             $validator = Validator::make($request->all(), [
                 'file' => ['required', 'string', 'max:13981100'],
-                'persona_id' => ['required', 'integer', 'exists:personas,id'],
+                'persona_id' => ['nullable', 'integer', 'exists:personas,id'],
                 'url_simbol' => ['required', 'url', 'max:2048'],
                 'url_code' => [
                     'required',
@@ -129,20 +140,71 @@ class ApiController extends Controller
                 throw new ValidationException($validator);
             }
 
+            if ($reserva === null && ! $request->filled('persona_id')) {
+                throw ValidationException::withMessages([
+                    'persona_id' => 'El campo persona_id es obligatorio al subir un documento sin reserva.',
+                ]);
+            }
+
+            $reservaVinculada = null;
+            $personaId = $request->input('persona_id');
+            if ($reserva !== null) {
+                $reservaVinculada = Reserva::query()
+                    ->where('laboratorio_id', $laboratorio->id)
+                    ->with(['items.prueba'])
+                    ->find($reserva);
+
+                if ($reservaVinculada === null) {
+                    return response()->json([
+                        'status' => 404,
+                        'message' => 'No se encontró la reserva para este laboratorio',
+                    ], 404);
+                }
+
+                if (! in_array($reservaVinculada->estado, [
+                    Reserva::ESTADO_ACEPTADA,
+                    Reserva::ESTADO_COMPLETADA,
+                ], true)) {
+                    throw ValidationException::withMessages([
+                        'reserva' => 'Solo se pueden subir resultados para reservas aceptadas.',
+                    ]);
+                }
+
+                if ($reservaVinculada->items->contains(function (ReservaItem $item): bool {
+                    $codigo = $item->codigo_alterno ?? $item->prueba?->codigo_alterno;
+
+                    return ! is_string($codigo) || trim($codigo) === '';
+                })) {
+                    throw ValidationException::withMessages([
+                        'reserva' => 'No se puede asociar el resultado porque una o más pruebas no tienen código alterno.',
+                    ]);
+                }
+
+                if ($personaId === null) {
+                    $personaId = $reservaVinculada->persona_id;
+                }
+
+                if ($personaId !== null) {
+                    $persona = Persona::query()->findOrFail($personaId);
+                    $coincideConReserva = $reservaVinculada->persona_id !== null
+                        ? (int) $reservaVinculada->persona_id === (int) $persona->id
+                        : $reservaVinculada->paciente_nacionalidad === $persona->nacionalidad
+                            && $reservaVinculada->paciente_cedula === $persona->cedula;
+
+                    if (! $coincideConReserva) {
+                        throw ValidationException::withMessages([
+                            'persona_id' => 'La persona indicada no coincide con el paciente de la reserva.',
+                        ]);
+                    }
+                }
+            }
+
             $urlSimbolicaEsperada = rtrim(config('app.url'), '/') . '/documentos/' . $request->url_code;
             if (!hash_equals($urlSimbolicaEsperada, $request->url_simbol)) {
                 return response()->json([
                     'status' => 422,
                     'message' => 'La URL simbólica no corresponde al código recibido',
                 ], 422);
-            }
-
-            $laboratorio = $request->user()->laboratorio;
-            if (!$laboratorio) {
-                return response()->json([
-                    'status' => 403,
-                    'message' => 'El usuario autenticado no tiene un laboratorio asociado',
-                ], 403);
             }
 
             $decodedPdf = $this->processBase64Pdf($request->input('file'));
@@ -154,30 +216,58 @@ class ApiController extends Controller
             }
 
             try {
-                $historial = DB::transaction(function () use ($laboratorio, $request, $fileName, $urlSimbolicaEsperada) {
-                    $laboratorio->personas()->syncWithoutDetaching([$request->persona_id]);
+                $historial = DB::transaction(function () use (
+                    $laboratorio,
+                    $request,
+                    $fileName,
+                    $urlSimbolicaEsperada,
+                    $personaId,
+                    $reservaVinculada,
+                ) {
+                    if ($personaId !== null) {
+                        $laboratorio->personas()->syncWithoutDetaching([$personaId]);
+                    }
 
-                    return Historial::create([
-                        'persona_id' => $request->persona_id,
+                    $historial = Historial::create([
+                        'persona_id' => $personaId,
                         'laboratorio_id' => $laboratorio->id,
                         'nombreArchivo' => $fileName,
                         'url_simbol' => $urlSimbolicaEsperada,
                         'url_code' => $request->url_code,
                         'url_documento' => $urlSimbolicaEsperada,
                     ]);
+
+                    if ($reservaVinculada !== null) {
+                        app(CumplimientoReserva::class)->vincularResultado(
+                            $reservaVinculada,
+                            $historial,
+                            $request->user(),
+                        );
+                    }
+
+                    return $historial;
                 });
             } catch (\Throwable $e) {
                 $disk->delete($fileName);
                 throw $e;
             }
 
-            $this->vincularReserva($historial);
+            if ($reservaVinculada === null) {
+                $this->vincularReserva($historial);
+            }
 
-            return response()->json([
+            $data = [
                 "status" => 201,
                 "message" => "Documento subido exitosamente",
-                "data" => $historial
-            ], 201);
+                "data" => $historial,
+            ];
+
+            if ($reservaVinculada !== null) {
+                $data['reserva_id'] = $reservaVinculada->id;
+                $data['estado_cumplimiento'] = $reservaVinculada->fresh()->estado_cumplimiento;
+            }
+
+            return response()->json($data, 201);
 
         } catch (ValidationException $e) {
             return response()->json([

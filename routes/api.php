@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\API\ApiController;
 use App\Http\Controllers\API\LaboratorioPruebaApiController;
+use App\Http\Controllers\API\ReservasApiController;
 use App\Http\Middleware\RecordApiUsage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,5 +28,24 @@ Route::middleware(RecordApiUsage::class)->group(function (): void {
         Route::patch('/{codigo_alterno}', [LaboratorioPruebaApiController::class, 'update'])->middleware(CheckAbilities::class.':update');
         Route::delete('/{codigo_alterno}', [LaboratorioPruebaApiController::class, 'deactivate'])->middleware(CheckAbilities::class.':update');
         Route::patch('/{codigo_alterno}/activar', [LaboratorioPruebaApiController::class, 'activate'])->middleware(CheckAbilities::class.':update');
+    });
+
+    Route::prefix('/laboratorio/reservas')->middleware('auth:sanctum')->group(function (): void {
+        Route::get('/', [ReservasApiController::class, 'index'])->middleware(CheckAbilities::class.':read');
+        Route::get('/{reserva}', [ReservasApiController::class, 'show'])
+            ->whereNumber('reserva')
+            ->middleware(CheckAbilities::class.':read');
+        Route::patch('/{reserva}/decision', [ReservasApiController::class, 'decidir'])
+            ->whereNumber('reserva')
+            ->middleware(CheckAbilities::class.':update');
+        Route::patch('/{reserva}/asistencia', [ReservasApiController::class, 'asistencia'])
+            ->whereNumber('reserva')
+            ->middleware(CheckAbilities::class.':update');
+        Route::post('/{reserva}/resultado', [ApiController::class, 'doc'])
+            ->whereNumber('reserva')
+            ->middleware(CheckAbilities::class.':create');
+        Route::post('/{reserva}/resultado/notificar', [ReservasApiController::class, 'notificarResultado'])
+            ->whereNumber('reserva')
+            ->middleware(CheckAbilities::class.':update');
     });
 });

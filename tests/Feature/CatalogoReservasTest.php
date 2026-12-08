@@ -331,6 +331,7 @@ class CatalogoReservasTest extends TestCase
         $prueba = LaboratorioPrueba::factory()->create([
             'laboratorio_id' => $laboratorio->id,
             'precio_usd' => '10.01',
+            'codigo_alterno' => 'ANA-1001',
         ]);
         MetodoPagoLaboratorio::factory()->create(['laboratorio_id' => $laboratorio->id]);
         Valorbcv::create(['valor' => '36.500', 'verificado_en' => now()]);
@@ -355,6 +356,7 @@ class CatalogoReservasTest extends TestCase
         $this->assertSame('730.73', $reserva->total_bs);
         $this->assertSame('36.500000', $reserva->tasa_bcv);
         $this->assertSame('20.02', $reserva->items->first()->subtotal_usd);
+        $this->assertSame('ANA-1001', $reserva->items->first()->codigo_alterno);
         $this->assertNull($reserva->paciente->user_id);
         $this->assertSame('Ana', $reserva->paciente_nombres);
         $this->assertEquals(

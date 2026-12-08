@@ -8,6 +8,7 @@ use App\Mail\ResultadoDisponible;
 use App\Models\Reserva;
 use App\Models\ReservaPago;
 use App\Services\Reservas\CumplimientoReserva;
+use App\Services\Reservas\DecisionReservaLaboratorio;
 use App\Services\Reservas\TasaBcvService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -133,53 +134,20 @@ class GestionReservas extends Component
         $this->resetValidation($campoMotivo);
     }
 
-    public function aceptarReserva(int $reservaId): void
+    public function aceptarReserva(int $reservaId, DecisionReservaLaboratorio $decision): void
     {
-        DB::transaction(function () use ($reservaId): void {
-            $reserva = $this->reservaDelLaboratorio($reservaId);
-
-            if (
-                $reserva->estado !== Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO
-                || ! $reserva->pagos()->where('estado', ReservaPago::ESTADO_VERIFICADO)->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'reserva' => 'Solo se puede confirmar una reserva con el pago verificado.',
-                ]);
-            }
-
-            $reserva->update([
-                'estado' => Reserva::ESTADO_ACEPTADA,
-                'respuesta_laboratorio_en' => now(),
-                'observacion_laboratorio' => null,
-            ]);
-        });
+        $decision->aceptar($this->reservaDelLaboratorio($reservaId));
     }
 
-    public function rechazarReserva(int $reservaId): void
+    public function rechazarReserva(int $reservaId, DecisionReservaLaboratorio $decision): void
     {
         $campoMotivo = "motivosRechazoReserva.{$reservaId}";
         $this->validate([$campoMotivo => ['required', 'string', 'min:4', 'max:1000']]);
 
-        DB::transaction(function () use ($reservaId): void {
-            $reserva = $this->reservaDelLaboratorio($reservaId);
-
-            if (
-                $reserva->estado !== Reserva::ESTADO_PENDIENTE_REVISION_LABORATORIO
-                || ! $reserva->pagos()->where('estado', ReservaPago::ESTADO_VERIFICADO)->exists()
-            ) {
-                throw ValidationException::withMessages([
-                    'reserva' => 'Solo se puede rechazar una reserva con el pago verificado.',
-                ]);
-            }
-
-            $reserva->update([
-                'estado' => Reserva::ESTADO_RECHAZADA,
-                'respuesta_laboratorio_en' => now(),
-                'observacion_laboratorio' => trim($this->motivosRechazoReserva[$reservaId]),
-            ]);
-            $reserva->pagos()->where('estado', ReservaPago::ESTADO_VERIFICADO)
-                ->update(['estado' => ReservaPago::ESTADO_REEMBOLSO_PENDIENTE]);
-        });
+        $decision->rechazar(
+            $this->reservaDelLaboratorio($reservaId),
+            $this->motivosRechazoReserva[$reservaId],
+        );
 
         unset($this->motivosRechazoReserva[$reservaId]);
         $this->resetValidation($campoMotivo);
@@ -231,12 +199,14 @@ class GestionReservas extends Component
     {
         $reserva = $this->reservaDelLaboratorio($reservaId);
 
-        $cumplimiento->entregarResultado($reserva);
+        $notificacionNueva = $cumplimiento->entregarResultado($reserva);
 
         $reserva->loadMissing(['comprador', 'laboratorio', 'resultadoHistorial']);
 
-        Mail::to($reserva->comprador->email, $reserva->comprador->name)
-            ->send(new ResultadoDisponible($reserva));
+        if ($notificacionNueva) {
+            Mail::to($reserva->comprador->email, $reserva->comprador->name)
+                ->send(new ResultadoDisponible($reserva));
+        }
 
         session()->flash('message', 'Paciente notificado. La reserva quedó completada.');
     }

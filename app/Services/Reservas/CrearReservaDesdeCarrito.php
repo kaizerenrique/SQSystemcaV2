@@ -98,6 +98,7 @@ class CrearReservaDesdeCarrito
                 $reserva->items()->create([
                     'laboratorio_id' => $laboratorio->id,
                     'laboratorio_prueba_id' => $prueba->id,
+                    'codigo_alterno' => $prueba->codigo_alterno,
                     'nombre_prueba' => $prueba->nombre,
                     'precio_unitario_usd' => $prueba->precio_usd,
                     'cantidad' => $cantidad,

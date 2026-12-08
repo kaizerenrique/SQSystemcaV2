@@ -16,6 +16,7 @@ class ReservaItem extends Model
         'laboratorio_id',
         'reserva_id',
         'laboratorio_prueba_id',
+        'codigo_alterno',
         'nombre_prueba',
         'precio_unitario_usd',
         'cantidad',

@@ -72,19 +72,21 @@ class CumplimientoReserva
         DB::transaction(function () use ($reserva, $motivo): void {
             $registro = $this->bloquear($reserva);
 
-            if (in_array($registro->estado, [
-                Reserva::ESTADO_CANCELADA,
-                Reserva::ESTADO_RECHAZADA,
-                Reserva::ESTADO_EXPIRADA,
-            ], true)) {
+            if ($registro->estado !== Reserva::ESTADO_ACEPTADA) {
                 throw ValidationException::withMessages([
-                    'reserva' => 'Una reserva cancelada no puede marcarse como no asistida.',
+                    'reserva' => 'Solo se puede registrar una inasistencia para una reserva aceptada.',
                 ]);
             }
 
             if ($registro->asistencia_confirmada_en !== null) {
                 throw ValidationException::withMessages([
                     'reserva' => 'La asistencia ya fue confirmada para esta reserva.',
+                ]);
+            }
+
+            if ($registro->resultado_historial_id !== null) {
+                throw ValidationException::withMessages([
+                    'reserva' => 'No se puede registrar una inasistencia después de adjuntar un resultado.',
                 ]);
             }
 
@@ -144,9 +146,9 @@ class CumplimientoReserva
      * La notificación se envía desde la capa que invoca este método: aquí solo
      * se registra el hecho para que el cálculo del estado sea determinista.
      */
-    public function entregarResultado(Reserva $reserva): void
+    public function entregarResultado(Reserva $reserva): bool
     {
-        DB::transaction(function () use ($reserva): void {
+        return DB::transaction(function () use ($reserva): bool {
             $registro = $this->bloquear($reserva);
 
             if ($registro->resultado_historial_id === null || $registro->resultado_subido_en === null) {
@@ -155,12 +157,16 @@ class CumplimientoReserva
                 ]);
             }
 
-            if ($registro->resultado_entregado_en === null) {
+            $notificacionNueva = $registro->resultado_entregado_en === null;
+
+            if ($notificacionNueva) {
                 $registro->resultado_entregado_en = now();
                 $registro->save();
             }
 
             $this->aplicarEstado($registro);
+
+            return $notificacionNueva;
         });
     }
 

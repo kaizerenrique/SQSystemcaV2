@@ -15,6 +15,7 @@ class LaboratorioPrueba extends Model
 
     protected $fillable = [
         'laboratorio_id',
+        'codigo_alterno',
         'nombre',
         'descripcion',
         'precio_usd',
